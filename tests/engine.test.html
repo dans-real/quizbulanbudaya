@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Uji mesin game…</title>
+  <style>
+    body { font-family: system-ui, sans-serif; padding: 24px; max-width: 760px; margin: auto; }
+    .ok { color: #1a7f37; } .bad { color: #cf222e; font-weight: 700; }
+    li { margin: 4px 0; } pre { background: #f6f8fa; padding: 8px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Uji mesin game (engine.js)</h1>
+  <p>Jalankan dengan: <code>python -m http.server 8000</code> dari folder proyek, lalu buka
+     <code>/tests/engine.test.html</code>. Tidak butuh Node maupun jaringan.</p>
+  <ul id="out"></ul>
+  <p id="summary"></p>
+
+  <script src="../public/js/engine.js"></script>
+  <script>
+    'use strict';
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const tests = [];
+    const test = (name, fn) => tests.push({ name, fn });
+    const eq = (a, b, msg) => {
+      if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg || 'tidak sama'}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`);
+    };
+    const ok = (v, msg) => { if (!v) throw new Error(msg || 'harus true'); };
+
+    const QUIZ = {
+      title: 'Uji',
+      questions: [
+        { text: 'Q1', options: ['a', 'b', 'c', 'd'], correct: 1, time: 10 },
+        { text: 'Q2', options: ['a', 'b'], correct: 1, time: 10 },
+        { text: 'Q3 (timeout)', options: ['a', 'b', 'c'], correct: 2, time: 1 },
+      ],
+    };
+
+    /** Buat game dengan transport palsu + jam yang bisa diatur. */
+    function setup(quiz = QUIZ) {
+      const clock = { t: 1_000_000 };
+      const log = { host: [], conn: [] }; // [event, payload] / [connId, event, payload]
+      const io = {
+        toHost: (e, p) => log.host.push([e, p]),
+        toConn: (id, e, p) => log.conn.push([id, e, p]),
+      };
+      const game = new KQGame({ quiz: kqParseQuiz(quiz), pin: '123456', io, now: () => clock.t });
+      const last = (id, e) => [...log.conn].reverse().find((x) => x[0] === id && x[1] === e)?.[2];
+      const lastHost = (e) => [...log.host].reverse().find((x) => x[0] === e)?.[1];
+      const events = (id) => log.conn.filter((x) => x[0] === id).map((x) => x[1]);
+      return { game, clock, log, last, lastHost, events };
+    }
+
+    test('kqParseQuiz menolak data rusak dengan pesan jelas', () => {
+      const bad = (data, re) => {
+        try { kqParseQuiz(data); } catch (e) { return ok(re.test(e.message), e.message); }
+        throw new Error('seharusnya melempar error');
+      };
+      bad({}, /minimal 1 soal/);
+      bad({ questions: [{ text: '', options: ['a', 'b'], correct: 0 }] }, /Soal 1.*text/);
+      bad({ questions: [{ text: 'x', options: ['a'], correct: 0 }] }, /Soal 1.*options/);
+      bad({ questions: [{ text: 'x', options: ['a', 'b'], correct: 2 }] }, /Soal 1.*correct/);
+      eq(kqParseQuiz({ questions: [{ text: 'x', options: ['a', 'b'], correct: 0 }] }).questions[0].time, 20, 'time default 20');
+    });
+
+    test('rumus skor: instan 1000, tengah 750, detik terakhir 500', () => {
+      eq(kqScorePoints(0, 10000), 1000);
+      eq(kqScorePoints(5000, 10000), 750);
+      eq(kqScorePoints(10000, 10000), 500);
+    });
+
+    test('validasi nickname: kosong, >15 karakter, duplikat', () => {
+      const { game, last } = setup();
+      game.join('x', { nickname: '  ' });
+      eq(last('x', 'joined').ok, false);
+      game.join('x', { nickname: 'x'.repeat(16) });
+      eq(last('x', 'joined').ok, false);
+      game.join('a', { nickname: 'Ani', token: 't1' });
+      eq(last('a', 'joined').ok, true);
+      game.join('b', { nickname: 'ANI', token: 't2' });
+      eq(last('b', 'joined').ok, false, 'duplikat (huruf besar/kecil sama) ditolak');
+    });
+
+    test('pesan "joined" dikirim sebelum state lobby', () => {
+      const { game, events } = setup();
+      game.join('a', { nickname: 'Ani' });
+      eq(events('a').slice(0, 2), ['joined', 'game:lobby']);
+    });
+
+    test('start butuh pemain; pemain tidak menerima teks soal', () => {
+      const { game, last, lastHost } = setup();
+      eq(game.start().ok, false, 'tanpa pemain ditolak');
+      game.join('a', { nickname: 'Ani' });
+      eq(game.start().ok, true);
+      const q = last('a', 'question:start');
+      eq(q.text, undefined, 'pemain tidak boleh dapat teks soal');
+      eq(q.optionCount, 4);
+      eq(lastHost('question:start').text, 'Q1');
+      game.end('selesai');
+    });
+
+    test('alur penuh: skor sesuai rumus, jawaban ganda ditolak, podium & ranking benar', async () => {
+      const { game, clock, last, lastHost } = setup();
+      game.join('a', { nickname: 'Ani', token: 'ta' });
+      game.join('b', { nickname: 'Budi', token: 'tb' });
+      game.start();
+
+      // Soal 1: Ani instan (1000), Budi +500ms (975). Ditutup otomatis setelah semua menjawab.
+      game.answer('a', 1);
+      eq(last('a', 'answered').ok, true);
+      game.answer('a', 0);
+      eq(last('a', 'answered').ok, false, 'jawaban ganda ditolak');
+      clock.t += 500;
+      game.answer('b', 1);
+      eq(game.state, 'reveal');
+      eq(last('a', 'question:end').points, 1000);
+      eq(last('b', 'question:end').points, 975);
+      eq(lastHost('question:end').counts, [0, 2, 0, 0]);
+      eq(last('a', 'question:end').rank, 1);
+
+      // Soal 2 (2 opsi): Ani salah, Budi benar di +1000ms (950).
+      game.next();
+      eq(last('a', 'question:start').optionCount, 2);
+      game.answer('a', 0);
+      clock.t += 1000;
+      game.answer('b', 1);
+      eq(last('a', 'question:end').points, 0);
+      eq(last('b', 'question:end').points, 950);
+      eq(game.answers.size, 2);
+
+      // Soal 3: tidak ada yang menjawab -> ditutup oleh timer.
+      game.next();
+      await sleep(1250);
+      eq(game.state, 'reveal', 'timer menutup soal');
+      eq(last('a', 'question:end').answered, false);
+      eq(last('a', 'question:end').isLast, true);
+
+      // Podium: Budi 975+950=1925, Ani 1000.
+      game.next();
+      eq(lastHost('game:podium').ranking, [{ nick: 'Budi', score: 1925 }, { nick: 'Ani', score: 1000 }]);
+      eq(last('a', 'game:podium').rank, 2);
+      eq(last('b', 'game:podium').rank, 1);
+    });
+
+    test('jawaban setelah waktu habis & pilihan tidak valid ditolak', () => {
+      const { game, clock, last } = setup();
+      game.join('a', { nickname: 'Ani' });
+      game.join('b', { nickname: 'Budi' });
+      game.start();
+      game.answer('a', 9);
+      eq(last('a', 'answered').ok, false, 'pilihan di luar rentang');
+      game.answer('a', '1');
+      eq(last('a', 'answered').ok, false, 'pilihan bukan integer');
+      clock.t += 10_001;
+      game.answer('b', 1);
+      eq(last('b', 'answered').ok, false, 'lewat batas waktu');
+      game.end('x');
+    });
+
+    test('pemain terputus: soal tetap lanjut; masuk kembali dengan nickname sama', () => {
+      const { game, last } = setup();
+      game.join('a', { nickname: 'Ani', token: 'ta' });
+      game.join('b', { nickname: 'Budi', token: 'tb' });
+      game.start();
+      game.answer('a', 1);
+      game.leave('b'); // Budi putus; hanya Ani yang online dan sudah menjawab -> soal ditutup
+      eq(game.state, 'reveal');
+      game.join('b2', { nickname: 'Budi', token: 'tb' }); // masuk kembali
+      eq(last('b2', 'joined').ok, true);
+      eq(last('b2', 'question:end').answered, false, 'dapat hasil soal terakhir');
+      game.join('c', { nickname: 'Citra' });
+      eq(last('c', 'joined').ok, false, 'pemain baru ditolak setelah game dimulai');
+      game.end('x');
+    });
+
+    test('koneksi lama yang digantikan tidak membuat pemain dianggap terputus', () => {
+      const { game } = setup();
+      game.join('a', { nickname: 'Ani', token: 'ta' });
+      game.join('a2', { nickname: 'Ani', token: 'ta' }); // refresh
+      game.leave('a'); // koneksi lama baru ditutup
+      eq(game.players.get('ani').connected, true);
+      eq(game.players.get('ani').connId, 'a2');
+    });
+
+    test('pemain keluar di lobby dihapus dari daftar', () => {
+      const { game, lastHost } = setup();
+      game.join('a', { nickname: 'Ani' });
+      game.leave('a');
+      eq(lastHost('lobby:update').players, []);
+    });
+
+    test('Main Lagi: skor direset, pemain terputus dibuang, kembali ke lobby', () => {
+      const { game, last, lastHost } = setup();
+      game.join('a', { nickname: 'Ani' });
+      game.join('b', { nickname: 'Budi' });
+      game.start();
+      game.answer('a', 1);
+      game.answer('b', 1);
+      game.leave('b');
+      game.restart();
+      eq(game.state, 'lobby');
+      eq(lastHost('game:reset').players.map((p) => p.nick), ['Ani']);
+      eq(game.players.get('ani').score, 0);
+      ok(last('a', 'game:lobby'), 'pemain kembali ke lobby');
+    });
+
+    test('end(): semua pemain online diberi tahu', () => {
+      const { game, last } = setup();
+      game.join('a', { nickname: 'Ani' });
+      game.end('Host pergi');
+      eq(last('a', 'game:ended').reason, 'Host pergi');
+      game.join('z', { nickname: 'Baru' });
+      eq(last('z', 'joined').ok, false, 'tidak bisa join game yang sudah berakhir');
+    });
+
+    (async () => {
+      const out = document.getElementById('out');
+      let pass = 0;
+      for (const t of tests) {
+        const li = document.createElement('li');
+        try {
+          await t.fn();
+          li.className = 'ok';
+          li.textContent = `✓ ${t.name}`;
+          pass++;
+        } catch (err) {
+          li.className = 'bad';
+          li.textContent = `✗ ${t.name}`;
+          const pre = document.createElement('pre');
+          pre.textContent = err.message;
+          li.appendChild(pre);
+        }
+        out.appendChild(li);
+      }
+      const all = pass === tests.length;
+      document.getElementById('summary').textContent = `${pass}/${tests.length} lulus`;
+      document.getElementById('summary').className = all ? 'ok' : 'bad';
+      document.title = `${all ? 'LULUS' : 'GAGAL'} ${pass}/${tests.length}`;
+    })();
+  </script>
+</body>
+</html>

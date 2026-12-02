@@ -1,0 +1,23 @@
+{
+  "title": "Kuis Contoh",
+  "questions": [
+    {
+      "text": "Apa ibu kota Indonesia?",
+      "options": ["Bandung", "Jakarta", "Surabaya", "Medan"],
+      "correct": 1,
+      "time": 20
+    },
+    {
+      "text": "Berapa hasil dari 7 x 8?",
+      "options": ["54", "56", "58", "64"],
+      "correct": 1,
+      "time": 15
+    },
+    {
+      "text": "Bahasa pemrograman apa yang dipakai untuk membuat halaman web interaktif di browser?",
+      "options": ["Python", "C++", "JavaScript", "Java"],
+      "correct": 2,
+      "time": 20
+    }
+  ]
+}

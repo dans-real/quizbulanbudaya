@@ -1,0 +1,277 @@
+'use strict';
+
+// Sisi pemain. Bergantung pada common.js ($, show, COPY, mascot, ...) dan net.js (P2P).
+
+const MAX_RETRY = 8;
+const RETRY_DELAY_MS = 2000;
+
+// Token acak per tab: dipakai host untuk mengenali pemain yang sama saat refresh/reconnect.
+const token =
+  sessionStorage.getItem('kq-token') ||
+  (() => {
+    const t = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    sessionStorage.setItem('kq-token', t);
+    return t;
+  })();
+
+let session = null; // { pin, nickname } setelah berhasil bergabung
+try {
+  session = JSON.parse(sessionStorage.getItem('kq-session'));
+} catch (_) {
+  session = null;
+}
+
+let link = null;
+let stopTimer = null;
+let lobbyTicker = null;
+let lastScore = 0;
+let retries = 0;
+let retryTimer = null;
+let manualJoin = false; // true saat pemain menekan tombol "masuk" di form
+let finished = false; // game selesai/dihentikan: jangan menyambung ulang
+
+// Maskot di tiap layar
+const mascots = {};
+for (const name of ['join', 'lobby', 'wait', 'result', 'podium', 'ended']) {
+  mascots[name] = $(`m-${name}`);
+  mountMascot(mascots[name], 'happy');
+}
+mascots.join.classList.add('lg');
+
+function say(id, text, { animate = true } = {}) {
+  const el = $(id);
+  el.textContent = text;
+  if (animate) {
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+  }
+}
+
+function stopLobbyTicker() {
+  clearInterval(lobbyTicker);
+  lobbyTicker = null;
+}
+
+// ---------------------------------------------------------------- Sambungan
+
+function connect(pin, nickname) {
+  if (link) link.close();
+  link = kqConnectToHost(pin, {
+    onOpen: () => link.send('join', { nickname, token }),
+    onData: handleMessage,
+    onClose: onLost,
+    onError: (err) => onConnectFail(err, pin, nickname),
+  });
+}
+
+function onConnectFail(err, pin, nickname) {
+  if (manualJoin) {
+    manualJoin = false;
+    $('join-btn').disabled = false;
+    $('join-error').textContent = kqNetError(err);
+    return;
+  }
+  // Gagal masuk kembali otomatis. PIN hilang = host sudah pergi; selain itu coba lagi.
+  if (err && err.type === 'peer-unavailable') return endSession('Host sudah pergi. Gamenya berakhir.');
+  scheduleRetry(pin, nickname);
+}
+
+function onLost() {
+  if (finished || !session) return;
+  scheduleRetry(session.pin, session.nickname);
+}
+
+function scheduleRetry(pin, nickname) {
+  if (retries >= MAX_RETRY) return endSession('Koneksi putus dan nggak bisa nyambung lagi. Gabung ulang ya!');
+  retries += 1;
+  $('join-error').textContent = '';
+  $('banner').hidden = false;
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => connect(pin, nickname), RETRY_DELAY_MS);
+}
+
+function endSession(text) {
+  finished = true;
+  stopLobbyTicker();
+  if (stopTimer) stopTimer();
+  clearTimeout(retryTimer);
+  $('banner').hidden = true;
+  if (link) link.close();
+  sessionStorage.removeItem('kq-session');
+  session = null;
+  $('ended-text').textContent = text;
+  setMood(mascots.ended, 'sad');
+  show('v-ended');
+}
+
+// ---------------------------------------------------------------- Form gabung
+
+$('join-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const pin = $('pin').value.trim();
+  const nickname = $('nick').value.trim();
+  if (!/^\d{6}$/.test(pin)) {
+    $('join-error').textContent = 'PIN-nya 6 angka ya, cek lagi!';
+    return;
+  }
+  $('join-btn').disabled = true;
+  $('join-error').textContent = '';
+  manualJoin = true;
+  finished = false;
+  retries = 0;
+  session = { pin, nickname };
+  connect(pin, nickname);
+});
+
+$('ended-btn').addEventListener('click', () => {
+  finished = false;
+  $('join-btn').disabled = false;
+  $('join-error').textContent = '';
+  setMood(mascots.join, 'happy');
+  show('v-join');
+});
+
+// Masuk otomatis saat halaman dimuat ulang.
+if (session && session.pin && session.nickname) {
+  connect(session.pin, session.nickname);
+}
+
+// ---------------------------------------------------------------- Pesan dari host
+
+const handlers = {
+  joined(res) {
+    if (!res.ok) {
+      const wasManual = manualJoin;
+      manualJoin = false;
+      if (link) link.close();
+      if (wasManual) {
+        $('join-btn').disabled = false;
+        $('join-error').textContent = res.error;
+        session = null;
+      } else {
+        endSession(res.error);
+      }
+      return;
+    }
+    manualJoin = false;
+    retries = 0;
+    $('banner').hidden = true;
+    $('join-btn').disabled = false;
+    session = { pin: session.pin, nickname: res.nick };
+    sessionStorage.setItem('kq-session', JSON.stringify(session));
+    $('lobby-nick').textContent = res.nick;
+    showLobby(); // pesan state dari host menyusul dan menimpa jika perlu
+  },
+
+  'game:lobby'() {
+    lastScore = 0;
+    showLobby();
+  },
+
+  'question:start'(q) {
+    stopLobbyTicker();
+    if (stopTimer) stopTimer();
+    if (q.answered) return showWaiting();
+
+    $('q-progress').textContent = `Soal ${q.index + 1}/${q.total}`;
+    const grid = $('answer-grid');
+    grid.className = `answer-grid n${q.optionCount}`;
+    grid.textContent = '';
+    for (let i = 0; i < q.optionCount; i++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `answer opt-${i}`;
+      b.setAttribute('aria-label', `Pilihan ${i + 1}`);
+      b.textContent = SYMBOLS[i];
+      b.addEventListener('click', () => answer(i));
+      grid.appendChild(b);
+    }
+    show('v-question');
+    stopTimer = startCountdown(q.remainingMs, q.time * 1000, $('q-time'), $('q-bar'));
+  },
+
+  answered() {
+    // Konfirmasi dari host. Layar menunggu sudah tampil sejak tombol ditekan,
+    // jadi cukup diabaikan; hasil soal datang lewat question:end.
+  },
+
+  'question:end'(r) {
+    stopLobbyTicker();
+    if (stopTimer) stopTimer();
+    const box = $('result-box');
+    if (!r.answered) {
+      box.className = 'result-box none';
+      $('result-title').textContent = 'Waktu habis!';
+      $('result-points').textContent = '+0 poin';
+      setMood(mascots.result, 'sleepy');
+      say('result-say', pick(COPY.timeout));
+    } else if (r.correct) {
+      box.className = 'result-box ok';
+      $('result-title').textContent = 'Benar! ✓';
+      $('result-points').textContent = `+${r.points} poin`;
+      setMood(mascots.result, 'cheer');
+      say('result-say', pick(COPY.correct));
+    } else {
+      box.className = 'result-box bad';
+      $('result-title').textContent = 'Salah ✗';
+      $('result-points').textContent = '+0 poin';
+      setMood(mascots.result, 'sad');
+      say('result-say', pick(COPY.wrong));
+    }
+    countUp($('result-score'), lastScore, r.score);
+    lastScore = r.score;
+    $('result-rank').textContent = `${r.rank}/${r.totalPlayers}`;
+    $('result-hint').textContent = r.isLast
+      ? 'Soal terakhir selesai. Podium segera tampil!'
+      : 'Lihat layar host untuk soal berikutnya.';
+    show('v-result');
+  },
+
+  'game:podium'(p) {
+    stopLobbyTicker();
+    if (stopTimer) stopTimer();
+    const medal = ['🥇', '🥈', '🥉'][p.rank - 1] || '';
+    $('end-rank').textContent = `${medal} Peringkat ${p.rank} dari ${p.totalPlayers}`.trim();
+    $('end-nick').textContent = p.nick;
+    $('end-score').textContent = p.score;
+    say('end-say', COPY.endPlayer[p.rank] || pick(COPY.endPlayer.other));
+    setMood(mascots.podium, p.rank === 1 ? 'party' : p.rank <= 3 ? 'cheer' : 'happy');
+    show('v-podium');
+    if (p.rank <= 3) confetti(p.rank === 1 ? 100 : 50);
+  },
+
+  'game:ended'({ reason }) {
+    endSession(reason || 'Game telah berakhir.');
+  },
+};
+
+function handleMessage(event, payload) {
+  const fn = handlers[event];
+  if (fn) fn(payload || {});
+}
+
+// ---------------------------------------------------------------- Tampilan
+
+function showLobby() {
+  stopLobbyTicker();
+  if (session) $('lobby-nick').textContent = session.nickname;
+  setMood(mascots.lobby, 'happy');
+  say('lobby-say', pick(COPY.lobby));
+  lobbyTicker = setInterval(() => say('lobby-say', pick(COPY.lobby)), 4500);
+  show('v-lobby');
+}
+
+function showWaiting() {
+  setMood(mascots.wait, 'think');
+  say('wait-say', pick(COPY.sent));
+  show('v-wait');
+}
+
+function answer(choice) {
+  // Kunci tombol langsung agar tidak terkirim dua kali.
+  document.querySelectorAll('.answer').forEach((b) => (b.disabled = true));
+  if (stopTimer) stopTimer();
+  link.send('answer', { choice });
+  showWaiting();
+}

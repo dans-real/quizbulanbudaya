@@ -1,0 +1,370 @@
+'use strict';
+
+/**
+ * Mesin game Kuis Seru (tanpa jaringan, tanpa DOM).
+ * Berjalan di browser HOST, jadi GitHub Pages tidak perlu server.
+ * Jaringan disuntikkan lewat objek `io`:
+ *   io.toHost(event, payload)           -> ke layar host (halaman yang sama)
+ *   io.toConn(connId, event, payload)   -> ke satu pemain
+ *
+ * ALUR EVENT
+ * ----------
+ * Pemain -> mesin : join(connId, {nickname, token}), answer(connId, choice), leave(connId)
+ * Host   -> mesin : start(), next(), restart(), end(reason)
+ * Mesin -> host   : lobby:update, question:start, question:answered,
+ *                   question:end, game:podium, game:reset
+ * Mesin -> pemain : joined, answered, game:lobby, question:start,
+ *                   question:end, game:podium, game:ended
+ */
+
+const KQ_MAX_NICK = 15;
+const KQ_DEFAULT_TIME = 20; // detik, jika soal tidak punya "time"
+const KQ_MAX_POINTS = 1000;
+
+/** Validasi data questions.json. Melempar Error dengan pesan jelas jika salah. */
+function kqParseQuiz(data) {
+  if (!data || !Array.isArray(data.questions) || data.questions.length === 0) {
+    throw new Error('questions.json harus berisi minimal 1 soal.');
+  }
+  const questions = data.questions.map((q, i) => {
+    const n = i + 1;
+    if (!q || typeof q.text !== 'string' || !q.text.trim()) {
+      throw new Error(`Soal ${n}: "text" wajib diisi.`);
+    }
+    if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 4) {
+      throw new Error(`Soal ${n}: "options" harus berisi 2 sampai 4 pilihan.`);
+    }
+    if (!Number.isInteger(q.correct) || q.correct < 0 || q.correct >= q.options.length) {
+      throw new Error(`Soal ${n}: "correct" harus index pilihan yang valid (mulai dari 0).`);
+    }
+    const time = Number(q.time);
+    return {
+      text: q.text.trim(),
+      options: q.options.map(String),
+      correct: q.correct,
+      time: Number.isFinite(time) && time > 0 ? time : KQ_DEFAULT_TIME,
+    };
+  });
+  return { title: String(data.title || 'Kuis'), questions };
+}
+
+/**
+ * SCORING (rumus Kahoot Classic):
+ *   poin = round((1 - (waktuJawab / waktuSoal) / 2) * 1000)
+ * Jawab instan ~1000 poin, jawab di detik terakhir ~500 poin. Salah = 0.
+ */
+function kqScorePoints(elapsedMs, durationMs) {
+  return Math.round((1 - elapsedMs / durationMs / 2) * KQ_MAX_POINTS);
+}
+
+class KQGame {
+  /**
+   * @param {{quiz: object, pin: string, io: object, now?: () => number}} opts
+   *   `now` bisa diganti (untuk uji) agar waktu jawab bisa diatur.
+   */
+  constructor({ quiz, pin, io, now = () => Date.now() }) {
+    this.quiz = quiz;
+    this.pin = pin;
+    this.io = io;
+    this.now = now;
+    this.state = 'lobby'; // lobby | question | reveal | podium | ended
+    this.qIndex = -1;
+    this.players = new Map(); // key (nickname huruf kecil) -> pemain
+    this.answers = new Map(); // key pemain -> jawaban soal aktif
+    this.results = null; // hasil soal terakhir per pemain (untuk yang masuk kembali)
+    this.startedAt = 0;
+    this.endsAt = 0;
+    this.timer = null;
+  }
+
+  // ------------------------------------------------------------ Helper
+
+  connected() {
+    return [...this.players.values()].filter((p) => p.connected);
+  }
+
+  playerByConn(connId) {
+    for (const p of this.players.values()) if (p.connId === connId) return p;
+    return null;
+  }
+
+  /** Urutan peringkat: skor tertinggi, lalu total waktu jawab benar tercepat. */
+  ranking() {
+    return [...this.players.values()].sort(
+      (a, b) => b.score - a.score || a.totalMs - b.totalMs || a.nick.localeCompare(b.nick)
+    );
+  }
+
+  lobbyPayload() {
+    return {
+      pin: this.pin,
+      title: this.quiz.title,
+      players: [...this.players.values()].map((p) => ({ nick: p.nick, connected: p.connected })),
+    };
+  }
+
+  toPlayer(p, event, payload) {
+    if (p.connected) this.io.toConn(p.connId, event, payload);
+  }
+
+  answeredPayload() {
+    return { answered: this.answers.size, players: this.connected().length };
+  }
+
+  allAnswered() {
+    const online = this.connected();
+    return online.length > 0 && online.every((p) => this.answers.has(p.key));
+  }
+
+  // ------------------------------------------------------------ Pemain
+
+  join(connId, data) {
+    const fail = (error) => this.io.toConn(connId, 'joined', { ok: false, error });
+    if (this.state === 'ended') return fail('Game sudah berakhir.');
+
+    const nick = String((data && data.nickname) || '').trim().replace(/\s+/g, ' ');
+    const token = String((data && data.token) || '');
+    if (!nick) return fail('Nickname wajib diisi.');
+    if (nick.length > KQ_MAX_NICK) return fail(`Nickname maksimal ${KQ_MAX_NICK} karakter.`);
+
+    const key = nick.toLowerCase();
+    let player = this.players.get(key);
+
+    if (player) {
+      // Nickname sama: boleh masuk kembali jika token cocok (refresh/koneksi putus)
+      // atau jika pemain lamanya sedang terputus. Selain itu = duplikat.
+      const sameDevice = token && token === player.token;
+      if (player.connected && !sameDevice) return fail('Nickname sudah dipakai, pilih yang lain.');
+      player.connId = connId;
+      player.connected = true;
+      player.token = token || player.token;
+    } else {
+      if (this.state !== 'lobby') return fail('Game sudah dimulai, tidak bisa bergabung.');
+      player = { key, nick, token, connId, connected: true, score: 0, totalMs: 0 };
+      this.players.set(key, player);
+    }
+
+    this.io.toConn(connId, 'joined', { ok: true, nick: player.nick }); // ack lebih dulu, baru state
+    this.syncPlayer(player);
+    this.io.toHost('lobby:update', this.lobbyPayload());
+    if (this.state === 'question') this.io.toHost('question:answered', this.answeredPayload());
+  }
+
+  leave(connId) {
+    const player = this.playerByConn(connId);
+    if (!player) return; // sudah digantikan koneksi baru, atau belum pernah join
+    player.connected = false;
+    if (this.state === 'lobby') this.players.delete(player.key);
+    this.io.toHost('lobby:update', this.lobbyPayload());
+
+    if (this.state === 'question') {
+      this.io.toHost('question:answered', this.answeredPayload());
+      if (this.allAnswered()) this.endQuestion();
+    }
+  }
+
+  /** Terima jawaban pemain. Semua validasi (waktu, pilihan, jawaban ganda) di sini. */
+  answer(connId, choice) {
+    const reply = (res) => this.io.toConn(connId, 'answered', res);
+    const player = this.playerByConn(connId);
+    if (!player) return reply({ ok: false, error: 'Belum bergabung.' });
+    if (this.state !== 'question') return reply({ ok: false, error: 'Soal sudah ditutup.' });
+
+    const now = this.now();
+    if (now > this.endsAt) return reply({ ok: false, error: 'Waktu habis.' });
+    if (this.answers.has(player.key)) return reply({ ok: false, error: 'Kamu sudah menjawab.' });
+
+    const q = this.quiz.questions[this.qIndex];
+    if (!Number.isInteger(choice) || choice < 0 || choice >= q.options.length) {
+      return reply({ ok: false, error: 'Pilihan tidak valid.' });
+    }
+
+    const duration = q.time * 1000;
+    // Waktu jawab dihitung di sisi host sejak soal dikirim, bukan dari jam HP pemain.
+    const elapsedMs = Math.min(Math.max(now - this.startedAt, 0), duration);
+    const correct = choice === q.correct;
+
+    this.answers.set(player.key, {
+      choice,
+      correct,
+      elapsedMs,
+      points: correct ? kqScorePoints(elapsedMs, duration) : 0,
+    });
+
+    reply({ ok: true });
+    this.io.toHost('question:answered', this.answeredPayload());
+    if (this.allAnswered()) this.endQuestion();
+  }
+
+  // ------------------------------------------------------------ Host
+
+  start() {
+    if (this.state !== 'lobby') return { ok: false, error: 'Game sudah dimulai.' };
+    if (this.connected().length === 0) return { ok: false, error: 'Belum ada pemain.' };
+    this.qIndex = 0;
+    this.startQuestion();
+    return { ok: true };
+  }
+
+  next() {
+    if (this.state !== 'reveal') return;
+    if (this.qIndex >= this.quiz.questions.length - 1) return this.showPodium();
+    this.qIndex += 1;
+    this.startQuestion();
+  }
+
+  restart() {
+    if (this.state === 'ended') return;
+    clearTimeout(this.timer);
+    for (const [key, p] of this.players) {
+      if (!p.connected) this.players.delete(key);
+      else {
+        p.score = 0;
+        p.totalMs = 0;
+      }
+    }
+    this.state = 'lobby';
+    this.qIndex = -1;
+    this.answers = new Map();
+    this.results = null;
+    this.io.toHost('game:reset', this.lobbyPayload());
+    for (const p of this.players.values()) this.toPlayer(p, 'game:lobby', { nick: p.nick });
+  }
+
+  end(reason) {
+    clearTimeout(this.timer);
+    this.state = 'ended';
+    for (const p of this.players.values()) this.toPlayer(p, 'game:ended', { reason });
+  }
+
+  // ------------------------------------------------------------ Alur soal
+
+  startQuestion() {
+    const q = this.quiz.questions[this.qIndex];
+    const duration = q.time * 1000;
+
+    this.state = 'question';
+    this.answers = new Map();
+    this.startedAt = this.now();
+    this.endsAt = this.startedAt + duration;
+    this.timer = setTimeout(() => this.endQuestion(), duration);
+
+    this.io.toHost('question:start', {
+      index: this.qIndex,
+      total: this.quiz.questions.length,
+      text: q.text,
+      options: q.options,
+      time: q.time,
+      remainingMs: duration,
+      ...this.answeredPayload(),
+    });
+    for (const p of this.players.values()) this.toPlayer(p, 'question:start', this.playerQuestion(p));
+  }
+
+  playerQuestion(player) {
+    const q = this.quiz.questions[this.qIndex];
+    return {
+      index: this.qIndex,
+      total: this.quiz.questions.length,
+      optionCount: q.options.length, // pemain TIDAK menerima teks soal/jawaban
+      time: q.time,
+      remainingMs: Math.max(0, this.endsAt - this.now()),
+      answered: this.answers.has(player.key),
+    };
+  }
+
+  /** Tutup soal: hitung skor, kirim hasil ke host dan semua pemain. */
+  endQuestion() {
+    if (this.state !== 'question') return;
+    clearTimeout(this.timer);
+    this.state = 'reveal';
+
+    const q = this.quiz.questions[this.qIndex];
+    const counts = q.options.map(() => 0);
+
+    for (const p of this.players.values()) {
+      const a = this.answers.get(p.key);
+      if (!a) continue;
+      counts[a.choice] += 1;
+      if (a.correct) {
+        p.score += a.points;
+        p.totalMs += a.elapsedMs; // dipakai sebagai tie-breaker
+      }
+    }
+
+    const ranking = this.ranking();
+    const rankOf = new Map(ranking.map((p, i) => [p.key, i + 1]));
+    const isLast = this.qIndex >= this.quiz.questions.length - 1;
+
+    this.results = new Map();
+    for (const p of this.players.values()) {
+      const a = this.answers.get(p.key);
+      const result = {
+        answered: !!a,
+        choice: a ? a.choice : null,
+        correct: !!(a && a.correct),
+        points: a && a.correct ? a.points : 0,
+        score: p.score,
+        rank: rankOf.get(p.key),
+        totalPlayers: ranking.length,
+        correctIndex: q.correct,
+        isLast,
+      };
+      this.results.set(p.key, result);
+      this.toPlayer(p, 'question:end', result);
+    }
+
+    this.io.toHost('question:end', {
+      index: this.qIndex,
+      total: this.quiz.questions.length,
+      text: q.text,
+      options: q.options,
+      correctIndex: q.correct,
+      counts,
+      top5: ranking.slice(0, 5).map((p) => ({ nick: p.nick, score: p.score })),
+      isLast,
+    });
+  }
+
+  showPodium() {
+    this.state = 'podium';
+    const ranking = this.ranking();
+    this.io.toHost('game:podium', { ranking: ranking.map((p) => ({ nick: p.nick, score: p.score })) });
+    ranking.forEach((p, i) => {
+      this.toPlayer(p, 'game:podium', {
+        nick: p.nick,
+        rank: i + 1,
+        score: p.score,
+        totalPlayers: ranking.length,
+      });
+    });
+  }
+
+  /** Kirim state terkini ke pemain yang baru join / masuk kembali. */
+  syncPlayer(player) {
+    switch (this.state) {
+      case 'lobby':
+        this.toPlayer(player, 'game:lobby', { nick: player.nick });
+        break;
+      case 'question':
+        this.toPlayer(player, 'question:start', this.playerQuestion(player));
+        break;
+      case 'reveal': {
+        const r = this.results && this.results.get(player.key);
+        if (r) this.toPlayer(player, 'question:end', r);
+        break;
+      }
+      case 'podium': {
+        const ranking = this.ranking();
+        this.toPlayer(player, 'game:podium', {
+          nick: player.nick,
+          rank: ranking.findIndex((p) => p.key === player.key) + 1,
+          score: player.score,
+          totalPlayers: ranking.length,
+        });
+        break;
+      }
+      default:
+    }
+  }
+}

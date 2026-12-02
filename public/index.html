@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kuis Seru — Gabung</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <div class="banner" id="banner" role="status" hidden>Koneksi goyang… Bobo lagi nyambungin lagi 🔌</div>
+
+  <!-- Gabung -->
+  <main class="view active" id="v-join">
+    <div id="m-join"></div>
+    <h1>Kuis Seru!</h1>
+    <p class="muted">Masukin PIN dari layar host, terus pilih nama paling keren.</p>
+    <form class="card" id="join-form" autocomplete="off">
+      <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Game PIN" aria-label="Game PIN" required>
+      <input id="nick" maxlength="15" placeholder="Nama keren kamu" aria-label="Nickname" required>
+      <button class="btn" type="submit" id="join-btn">Gas masuk! 🚀</button>
+      <p class="error" id="join-error" role="alert"></p>
+    </form>
+  </main>
+
+  <!-- Lobby -->
+  <main class="view" id="v-lobby">
+    <div id="m-lobby"></div>
+    <h2>Kamu sudah masuk!</h2>
+    <div class="chip" id="lobby-nick"></div>
+    <p class="bubble" id="lobby-say" aria-live="polite"></p>
+  </main>
+
+  <!-- Soal -->
+  <main class="view" id="v-question">
+    <div class="topbar">
+      <strong id="q-progress"></strong>
+      <div class="timer-num" id="q-time">0</div>
+    </div>
+    <div class="timer-bar"><i id="q-bar"></i></div>
+    <div class="answer-grid" id="answer-grid"></div>
+  </main>
+
+  <!-- Menunggu setelah menjawab -->
+  <main class="view" id="v-wait">
+    <div id="m-wait"></div>
+    <h2 id="wait-title">Jawaban terkirim!</h2>
+    <p class="bubble" id="wait-say" aria-live="polite"></p>
+  </main>
+
+  <!-- Hasil soal -->
+  <main class="view" id="v-result">
+    <div id="m-result"></div>
+    <div class="result-box" id="result-box" aria-live="polite">
+      <p class="big-text" id="result-title"></p>
+      <p class="stat" id="result-points"></p>
+    </div>
+    <p class="bubble" id="result-say"></p>
+    <p class="stat">Skor: <b id="result-score">0</b> · Peringkat: <b id="result-rank">-</b></p>
+    <p class="muted" id="result-hint">Lihat layar host untuk soal berikutnya.</p>
+  </main>
+
+  <!-- Podium -->
+  <main class="view" id="v-podium">
+    <div id="m-podium"></div>
+    <h2 id="end-title">Permainan selesai!</h2>
+    <div class="result-box ok" id="end-box">
+      <p class="big-text" id="end-rank"></p>
+      <p class="stat" id="end-nick"></p>
+    </div>
+    <p class="bubble" id="end-say"></p>
+    <p class="stat">Skor akhir: <b id="end-score">0</b></p>
+  </main>
+
+  <!-- Game berakhir / error -->
+  <main class="view" id="v-ended">
+    <div id="m-ended"></div>
+    <h2 id="ended-text"></h2>
+    <button class="btn" id="ended-btn">Gabung game lain</button>
+  </main>
+
+  <script src="js/vendor/peerjs.min.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/net.js"></script>
+  <script src="js/player.js"></script>
+</body>
+</html>
