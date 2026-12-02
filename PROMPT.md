@@ -15,28 +15,31 @@ Host menjalankan kuis pilihan ganda, pemain bergabung dari browser/HP masing-mas
 - Browser host bertindak sebagai "server": semua logika game (state, timer, scoring) berjalan di halaman host.
 - Koneksi host <-> pemain memakai WebRTC lewat PeerJS (library disimpan di repo, bukan CDN). Game PIN 6 digit = bagian dari ID peer host. Server perantara PeerJS hanya untuk signaling.
 - Pisahkan logika game (engine.js, tanpa DOM & tanpa jaringan) dari lapisan jaringan (net.js) dan UI, supaya engine bisa diuji sendiri.
-- Soal dibaca dari file statis `questions.json` (di-fetch saat host membuat game).
+- Soal dibaca dari file statis: satu kuis = satu file JSON di `quizzes/`, daftar kuis di `quizzes/index.json`. Host memilih kuis di layar awal (kartu berisi judul + jumlah soal, atau `?kuis=<id>`), file di-fetch ulang saat host membuat game.
 - Deploy otomatis dengan GitHub Actions (upload-pages-artifact dari folder `public/`).
 - Stack: HTML + CSS + JavaScript vanilla, tanpa build step, mobile-first untuk sisi pemain.
 
-## Format soal (questions.json)
+## Format kuis (quizzes/<nama>.json)
 {
   "title": "Judul Kuis",
+  "time": 25,
   "questions": [
-    { "text": "Teks soal", "options": ["A", "B", "C", "D"], "correct": 0, "time": 20 }
+    { "text": "Teks soal", "options": ["A", "B", "C", "D"], "correct": 0 },
+    { "text": "Pilih SEMUA yang benar", "options": ["A", "B", "C", "D"], "correct": [0, 1, 3] }
   ]
 }
-(options 2-4 pilihan; correct = index jawaban benar mulai 0; time = detik, default 20)
+(options 2-4 pilihan; correct = index jawaban benar mulai 0, atau array index untuk soal "pilih SEMUA" yang benar hanya jika himpunan jawaban persis sama; time = detik menjawab, default 20, di level kuis atau per soal)
 Soal & jawaban akan saya berikan. Siapkan 3 soal contoh sebagai placeholder. Format salah -> pesan error yang menyebut nomor soal.
 
 ## Alur permainan
-1. Host (/host.html): klik "Buat Game" -> muncul Game PIN 6 digit besar, alamat untuk pemain, dan daftar nickname pemain yang masuk secara live + tombol "Mulai".
+1. Host (/host.html): pilih kuis dari daftar, klik "Buat Game" -> muncul Game PIN 6 digit besar, alamat untuk pemain, dan daftar nickname pemain yang masuk secara live + tombol "Mulai".
 2. Pemain (/): input Game PIN + nickname -> masuk lobby.
 3. Validasi nickname: wajib, maks 15 karakter, tidak boleh duplikat (huruf besar/kecil dianggap sama).
 4. Per soal (dua fase):
    - FASE BACA (default 5 detik, bisa diatur lewat "readTime" per kuis/per soal): layar host hanya menampilkan teks soal + hitung mundur biru "Baca soalnya dulu!"; HP pemain menampilkan "Baca soalnya di layar host!" dan tombol belum aktif. Jawaban yang masuk di fase ini ditolak.
    - FASE MENJAWAB: host menampilkan 2-4 kotak opsi berwarna + simbol, timer hitung mundur, jumlah pemain yang sudah menjawab; HP pemain menampilkan tombol besar berwarna + simbol (merah ▲, biru ◆, kuning ●, hijau ■), tanpa teks soal.
    - Timer menjawab dan perhitungan skor baru mulai setelah fase baca selesai.
+   - Soal "pilih SEMUA": HP pemain menampilkan tombol yang bisa dicentang (tanda ✓, bukan hanya warna) + tombol Kirim; host menampilkan label "Pilih SEMUA jawaban yang benar!" sejak fase baca.
    - Soal ditutup saat timer habis ATAU semua pemain online sudah menjawab.
    - Jawaban hanya sekali per soal; waktu & pilihan divalidasi di engine host (anti-curang).
 5. Setelah soal ditutup:
@@ -97,7 +100,7 @@ Gaya: kartun ceria, bukan korporat. Tetap jelas dibaca dari jauh (proyektor) dan
 - Server perantara PeerJS tidak terjangkau -> pesan jelas di layar host/pemain.
 
 ## Struktur proyek
-public/index.html (pemain), public/host.html, public/questions.json
+public/index.html (pemain), public/host.html, public/quizzes/index.json + kuis-*.json
 public/css/style.css
 public/js/engine.js, net.js, audio.js, i18n.js, common.js, host.js, player.js, vendor/peerjs.min.js
 tests/engine.test.html (uji engine di browser, tanpa Node), tests/audio.test.html (level audio, render offline), tests/i18n.test.html (kelengkapan terjemahan)

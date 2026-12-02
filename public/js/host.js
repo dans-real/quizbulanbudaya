@@ -16,7 +16,7 @@ KQAudio.init('host'); // musik latar menyala di layar host; tombol 🎵/🔔 unt
 const mStart = $('m-start');
 const mLobby = $('m-lobby');
 mountMascot(mStart, 'happy');
-mStart.classList.add('lg');
+mStart.classList.add('sm'); // layar awal berisi daftar kuis, maskot dibuat kecil
 mountMascot(mLobby, 'happy');
 mLobby.classList.add('sm');
 
@@ -61,21 +61,106 @@ function onPlayerMessage(connId, m) {
 
 // ---------------------------------------------------------------- Buat game & lobby
 
+// ---------------------------------------------------------------- Pilih kuis
+
+// Daftar kuis ada di quizzes/index.json; tiap kuis = satu file JSON di folder quizzes/.
+// ?kuis=kuis-2 di alamat host memilih kuis itu otomatis.
+let quizList = []; // { file, id, quiz? , error? }
+let selectedQuiz = null;
+
+async function fetchQuiz(file) {
+  const id = file.replace(/\.json$/i, '');
+  try {
+    const res = await fetch(`quizzes/${file}?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error('file tidak ditemukan');
+    return { file, id, quiz: kqParseQuiz(await res.json()) };
+  } catch (err) {
+    return { file, id, error: `Gagal membaca ${file}: ${err.message}` };
+  }
+}
+
+async function loadQuizList() {
+  const box = $('quiz-list');
+  try {
+    const res = await fetch(`quizzes/index.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error('index');
+    const data = await res.json();
+    const files = (Array.isArray(data.quizzes) ? data.quizzes : []).filter(
+      (f) => typeof f === 'string' && /^[\w.-]+\.json$/.test(f) // hanya nama file di folder quizzes/
+    );
+    if (files.length === 0) {
+      box.textContent = '';
+      const p = document.createElement('p');
+      p.className = 'error';
+      bi(p, 'Belum ada kuis di daftar.');
+      box.appendChild(p);
+      return;
+    }
+    quizList = await Promise.all(files.map(fetchQuiz));
+  } catch (_) {
+    box.textContent = '';
+    const p = document.createElement('p');
+    p.className = 'error';
+    bi(p, 'Gagal memuat daftar kuis.');
+    box.appendChild(p);
+    return;
+  }
+
+  box.textContent = '';
+  quizList.forEach((entry) => box.appendChild(quizCard(entry)));
+  const wanted = new URLSearchParams(location.search).get('kuis');
+  selectQuiz(quizList.find((e) => e.id === wanted && e.quiz) || quizList.find((e) => e.quiz) || null);
+}
+
+function quizCard(entry) {
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'quiz-card';
+  card.setAttribute('role', 'radio');
+  card.dataset.file = entry.file;
+  const title = document.createElement('strong');
+  const meta = document.createElement('span');
+  meta.className = 'meta';
+  if (entry.quiz) {
+    title.textContent = entry.quiz.title; // isi kuis: tidak diterjemahkan
+    bi(meta, `${entry.quiz.questions.length} soal`);
+    card.addEventListener('click', () => selectQuiz(entry));
+  } else {
+    title.textContent = entry.file;
+    bi(meta, entry.error);
+    card.disabled = true;
+    card.classList.add('broken');
+  }
+  card.append(title, meta);
+  return card;
+}
+
+function selectQuiz(entry) {
+  selectedQuiz = entry;
+  document.querySelectorAll('.quiz-card').forEach((c) => {
+    const on = !!entry && c.dataset.file === entry.file;
+    c.classList.toggle('selected', on);
+    c.setAttribute('aria-checked', String(on));
+  });
+  $('create-btn').disabled = !entry;
+}
+
+loadQuizList();
+
+// ---------------------------------------------------------------- Buat game
+
 $('create-btn').addEventListener('click', createGame);
 
 async function createGame() {
   const btn = $('create-btn');
+  if (!selectedQuiz) return;
   btn.disabled = true;
   $('start-error').textContent = '';
   try {
-    let quiz;
-    try {
-      const res = await fetch(`questions.json?t=${Date.now()}`, { cache: 'no-store' });
-      if (!res.ok) throw new Error('file tidak ditemukan');
-      quiz = kqParseQuiz(await res.json());
-    } catch (err) {
-      throw new Error(`Gagal membaca questions.json: ${err.message}`);
-    }
+    // File kuis dibaca ulang saat game dibuat, jadi perubahan soal langsung terpakai.
+    const loaded = await fetchQuiz(selectedQuiz.file);
+    if (!loaded.quiz) throw new Error(loaded.error);
+    const quiz = loaded.quiz;
 
     let opened;
     try {
@@ -101,7 +186,7 @@ async function createGame() {
   } catch (err) {
     bi($('start-error'), err.message);
   } finally {
-    btn.disabled = false;
+    btn.disabled = !selectedQuiz;
   }
 }
 
@@ -189,6 +274,7 @@ const hostHandlers = {
     view.classList.add('reading');
     bi($('hq-progress'), `Soal ${q.index + 1}/${q.total}`);
     $('hq-text').textContent = q.text;
+    $('hq-multi').hidden = !q.multi; // soal "pilih semua": beri tahu dari fase baca
     bi($('hq-answered'), 'Baca soalnya dulu!');
     bi($('hq-say'), pick(COPY.hostWait));
     $('hq-options').textContent = '';
@@ -285,7 +371,7 @@ function renderBars(r) {
   bars.textContent = '';
   r.options.forEach((text, i) => {
     const row = document.createElement('div');
-    row.className = `bar-row ${i === r.correctIndex ? 'right' : 'wrong'}`;
+    row.className = `bar-row ${r.correctIndexes.includes(i) ? 'right' : 'wrong'}`;
 
     const sym = document.createElement('span');
     sym.className = 'sym';
@@ -364,6 +450,15 @@ function renderPodium(ranking) {
 $('next-btn').addEventListener('click', () => game && game.next());
 $('restart-btn').addEventListener('click', () => game && game.restart());
 
+// Ganti kuis: akhiri game ini (pemain diberi tahu), lalu kembali ke layar pilih kuis.
+// Jeda singkat supaya pesan ke pemain sempat terkirim sebelum halaman dimuat ulang.
+$('other-btn').addEventListener('click', () => {
+  if (game) game.end('Host memulai kuis lain. Gabung lagi dengan PIN baru ya!');
+  setTimeout(() => {
+    location.href = location.pathname; // tanpa ?kuis= supaya bisa memilih lagi
+  }, 400);
+});
+
 // ---------------------------------------------------------------- Keluar halaman
 
 // Peringatan sebelum menutup/refresh saat game berjalan (menutup halaman = game berhenti).
@@ -376,5 +471,5 @@ window.addEventListener('beforeunload', (e) => {
 
 // Setelah halaman benar-benar ditutup, beri tahu pemain supaya tidak menunggu sia-sia.
 window.addEventListener('pagehide', () => {
-  if (game) game.end('Host menutup halaman, game dihentikan.');
+  if (game && game.state !== 'ended') game.end('Host menutup halaman, game dihentikan.');
 });

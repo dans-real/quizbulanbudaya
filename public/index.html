@@ -38,6 +38,7 @@
     <h2 data-en="Read the question on the host screen!" data-th="อ่านคำถามบนหน้าจอโฮสต์!">Baca soalnya di layar host!</h2>
     <div class="timer-num read" id="r-time">5</div>
     <div class="timer-bar"><i class="read" id="r-bar"></i></div>
+    <p class="multi-hint" id="r-multi" hidden data-en="Pick ALL the correct answers!" data-th="เลือกคำตอบที่ถูกทั้งหมด!">Pilih SEMUA jawaban yang benar!</p>
     <p class="muted" data-en="Get those thumbs ready…" data-th="เตรียมนิ้วโป้งให้พร้อม…">Siapin jempolnya…</p>
   </main>
 
@@ -48,7 +49,9 @@
       <div class="timer-num" id="q-time">0</div>
     </div>
     <div class="timer-bar"><i id="q-bar"></i></div>
+    <p class="multi-hint" id="q-multi" hidden data-en="Pick ALL the correct answers!" data-th="เลือกคำตอบที่ถูกทั้งหมด!">Pilih SEMUA jawaban yang benar!</p>
     <div class="answer-grid" id="answer-grid"></div>
+    <button class="btn submit-btn" id="submit-btn" hidden disabled data-en="Submit answer" data-th="ส่งคำตอบ">Kirim jawaban</button>
   </main>
 
   <!-- Menunggu setelah menjawab -->

@@ -1,0 +1,152 @@
+{
+  "title": "Kuis 2 – Kuliner Cita Rasa Madura",
+  "time": 25,
+  "questions": [
+    {
+      "text": "Apa nama hidangan utama tradisional Madura yang terbuat dari jagung dan beras?",
+      "options": [
+        "Nasi Uduk",
+        "Nasi Jagung",
+        "Nasi Kuning",
+        "Nasi Liwet"
+      ],
+      "correct": 1
+    },
+    {
+      "text": "Mengapa jagung sejak lama menjadi makanan penting masyarakat Madura?",
+      "options": [
+        "Karena hanya digunakan untuk minuman",
+        "Karena tidak perlu dimasak",
+        "Karena tumbuh baik di lahan pulau yang kering",
+        "Karena berasal dari luar negeri"
+      ],
+      "correct": 2
+    },
+    {
+      "text": "Apa bahan utama untuk membuat Rengginang Madura?",
+      "options": [
+        "Nasi",
+        "Tepung terigu",
+        "Singkong",
+        "Kentang"
+      ],
+      "correct": 0
+    },
+    {
+      "text": "Bagaimana proses pembuatan Rengginang sebelum digoreng?",
+      "options": [
+        "Direbus hingga lunak",
+        "Dibakar di atas bara",
+        "Dikukus bersama santan",
+        "Dijemur hingga kering"
+      ],
+      "correct": 3
+    },
+    {
+      "text": "Cireng Sewel memiliki tekstur seperti apa?",
+      "options": [
+        "Keras dan renyah",
+        "Kenyal",
+        "Cair dan lembut",
+        "Berpasir"
+      ],
+      "correct": 1
+    },
+    {
+      "text": "Petis Madura dibuat dari bahan utama berupa ekstrak apa?",
+      "options": [
+        "Ekstrak buah",
+        "Ekstrak sayuran",
+        "Ekstrak ikan",
+        "Ekstrak susu"
+      ],
+      "correct": 2
+    },
+    {
+      "text": "Benar atau Salah: Rujak Petis dibuat menggunakan bumbu yang terdiri dari petis, cabai, gula merah, kacang tanah sangrai, jeruk nipis, dan garam.",
+      "options": [
+        "Benar",
+        "Salah"
+      ],
+      "correct": 0
+    },
+    {
+      "text": "Sambal apa yang dibuat menggunakan pasta udang yang telah difermentasi?",
+      "options": [
+        "Sambal Teri",
+        "Sambal Tomat",
+        "Sambal Hijau",
+        "Sambal Terasi"
+      ],
+      "correct": 3
+    },
+    {
+      "text": "Apa saja bahan yang digunakan untuk membuat Es Mentimun?",
+      "options": [
+        "Mentimun, sirup melon, kolang-kaling, dan es batu",
+        "Semangka, susu, kopi, dan es batu",
+        "Jeruk, teh, madu, dan jahe",
+        "Mangga, santan, gula, dan kelapa"
+      ],
+      "correct": 0
+    },
+    {
+      "text": "Benar atau Salah: Cita rasa kuliner Madura dalam materi digambarkan sebagai sederhana, tidak pedas, dan hambar.",
+      "options": [
+        "Benar",
+        "Salah"
+      ],
+      "correct": 1
+    },
+    {
+      "text": "Dodol nangka merupakan makanan khas yang menggunakan buah apa sebagai bahan utamanya?",
+      "options": [
+        "Durian",
+        "Nangka",
+        "Mangga",
+        "Kelapa"
+      ],
+      "correct": 1
+    },
+    {
+      "text": "Apa bahan utama yang digunakan untuk membuat Sate Rembiga?",
+      "options": [
+        "Daging ayam",
+        "Daging kambing",
+        "Daging sapi",
+        "Ikan laut"
+      ],
+      "correct": 2
+    },
+    {
+      "text": "Apa ciri khas rasa Ayam Taliwang?",
+      "options": [
+        "Manis dan hambar",
+        "Pedas dan gurih",
+        "Asam dan pahit",
+        "Asin dan tawar"
+      ],
+      "correct": 1
+    },
+    {
+      "text": "Bahan utama yang digunakan dalam hidangan Sepat khas Sumbawa adalah ...",
+      "options": [
+        "Ikan bakar dengan kuah asam segar",
+        "Daging sapi dengan kuah santan",
+        "Ayam goreng dengan sambal kacang",
+        "Sayuran rebus dengan saus tomat"
+      ],
+      "correct": 0
+    },
+    {
+      "text": "Di Sembalun, kacang buncis yang digunakan sebagai bahan makanan tradisional dikenal dengan sebutan lokal untuk ...",
+      "options": [
+        "Kacang tanah",
+        "Kacang hijau",
+        "Kacang merah",
+        "Kedelai"
+      ],
+      "correct": 2
+    }
+  ]
+}

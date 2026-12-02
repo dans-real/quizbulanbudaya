@@ -262,7 +262,8 @@ input:focus { outline: 4px solid var(--brand); outline-offset: 2px; }
 }
 
 /* ---------- Pemain: layar soal ---------- */
-#v-question { justify-content: flex-start; height: 100vh; }
+#v-question { justify-content: flex-start; min-height: 100vh; }
+#v-question > .topbar, #v-question > .timer-bar, #v-question > .multi-hint { flex: none; }
 .answer-grid {
   flex: 1;
   width: 100%;
@@ -547,6 +548,70 @@ input:focus { outline: 4px solid var(--brand); outline-offset: 2px; }
   animation: pop 0.4s var(--bounce);
 }
 .banner[hidden] { display: none; }
+
+/* ---------- Pilih kuis (layar awal host) ---------- */
+.quiz-picker { width: 100%; max-width: 620px; display: flex; flex-direction: column; gap: 10px; }
+.quiz-list { display: flex; flex-direction: column; gap: 12px; }
+.quiz-card {
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  padding: 14px 20px;
+  background: #fff;
+  color: var(--ink);
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 0 5px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 0.12s var(--bounce), box-shadow 0.12s, background 0.12s;
+}
+.quiz-card strong { font-size: 1.25rem; font-weight: 800; }
+.quiz-card .meta { color: var(--muted); font-size: 1rem; }
+.quiz-card:hover:not(:disabled) { transform: translateY(-2px); }
+.quiz-card:focus-visible { outline: 4px solid var(--brand); outline-offset: 3px; }
+.quiz-card.selected { background: var(--brand); color: #fff; transform: translateY(3px); box-shadow: 0 2px 0 var(--ink); }
+.quiz-card.selected .meta { color: #f0e9ff; }
+.quiz-card.selected strong::before { content: "✓ "; }
+.quiz-card.broken { background: #ffe3e3; cursor: not-allowed; }
+.quiz-card.broken .meta { color: var(--red); }
+
+.btn-row { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; }
+.btn.alt { background: #fff; color: var(--ink); }
+
+/* ---------- Soal "pilih SEMUA jawaban yang benar" ---------- */
+.multi-pill, .multi-hint {
+  background: var(--yellow);
+  color: var(--ink);
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 4px 0 var(--ink);
+  padding: 4px 22px;
+  font-weight: 800;
+  max-width: 100%;
+}
+.multi-pill[hidden], .multi-hint[hidden], .submit-btn[hidden] { display: none; }
+.multi-hint { padding: 2px 16px; font-size: 0.95rem; }
+.submit-btn { width: 100%; max-width: 640px; flex: none; }
+.answer { position: relative; }
+.answer.picked { transform: translateY(6px); box-shadow: 0 2px 0 var(--ink); }
+.answer.picked::after {
+  content: "✓";
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  font-size: 1.6rem;
+  line-height: 1;
+  color: var(--ink);
+  background: #fff;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+}
 
 /* ---------- Terjemahan kecil di bawah teks Indonesia ---------- */
 small.tr {

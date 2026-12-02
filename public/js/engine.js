@@ -28,11 +28,17 @@ const KQ_DEFAULT_TIME = 20; // detik, jika soal tidak punya "time"
 const KQ_DEFAULT_READ_TIME = 5; // detik jeda baca soal sebelum timer menjawab mulai
 const KQ_MAX_POINTS = 1000;
 
-/** Validasi data questions.json. Melempar Error dengan pesan jelas jika salah. */
+/** Validasi data file kuis (public/quizzes/*.json). Melempar Error dengan pesan jelas jika salah. */
 function kqParseQuiz(data) {
   if (!data || !Array.isArray(data.questions) || data.questions.length === 0) {
-    throw new Error('questions.json harus berisi minimal 1 soal.');
+    throw new Error('File kuis harus berisi minimal 1 soal.');
   }
+  // "time" (detik menjawab) di level kuis = default semua soal; boleh ditimpa per soal.
+  const positive = (value) => {
+    const n = Number(value);
+    return value !== undefined && value !== null && Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const defaultTime = positive(data.time) ?? KQ_DEFAULT_TIME;
   // "readTime" (detik) di level kuis = jeda baca default; boleh ditimpa per soal. 0 = tanpa jeda.
   const readOr = (value, fallback) => {
     const n = Number(value);
@@ -47,15 +53,23 @@ function kqParseQuiz(data) {
     if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 4) {
       throw new Error(`Soal ${n}: "options" harus berisi 2 sampai 4 pilihan.`);
     }
-    if (!Number.isInteger(q.correct) || q.correct < 0 || q.correct >= q.options.length) {
+    const validIndex = (c) => Number.isInteger(c) && c >= 0 && c < q.options.length;
+    // "correct" angka = satu jawaban benar; array angka = soal "pilih SEMUA yang benar".
+    const multi = Array.isArray(q.correct);
+    const correctSet = multi ? [...new Set(q.correct)].sort((a, b) => a - b) : [q.correct];
+    const wrongCorrect = multi
+      ? correctSet.length === 0 || correctSet.length !== q.correct.length || !correctSet.every(validIndex)
+      : !validIndex(q.correct);
+    if (wrongCorrect) {
       throw new Error(`Soal ${n}: "correct" harus index pilihan yang valid (mulai dari 0).`);
     }
-    const time = Number(q.time);
     return {
       text: q.text.trim(),
       options: q.options.map(String),
       correct: q.correct,
-      time: Number.isFinite(time) && time > 0 ? time : KQ_DEFAULT_TIME,
+      correctSet, // selalu array terurut
+      multi,
+      time: positive(q.time) ?? defaultTime,
       readTime: readOr(q.readTime, defaultRead),
     };
   });
@@ -75,7 +89,7 @@ class KQGame {
   /**
    * @param {{quiz: object, pin: string, io: object, now?: () => number, readMs?: number}} opts
    *   `now` bisa diganti (untuk uji) agar waktu jawab bisa diatur.
-   *   `readMs` (opsional) memaksa jeda baca semua soal; default dari questions.json (5 detik).
+   *   `readMs` (opsional) memaksa jeda baca semua soal; default dari file kuis (5 detik).
    */
   constructor({ quiz, pin, io, now = () => Date.now(), readMs }) {
     this.quiz = quiz;
@@ -194,17 +208,32 @@ class KQGame {
     if (this.answers.has(player.key)) return reply({ ok: false, error: 'Kamu sudah menjawab.' });
 
     const q = this.quiz.questions[this.qIndex];
-    if (!Number.isInteger(choice) || choice < 0 || choice >= q.options.length) {
-      return reply({ ok: false, error: 'Pilihan tidak valid.' });
+    const validIndex = (c) => Number.isInteger(c) && c >= 0 && c < q.options.length;
+    // Soal biasa: satu angka. Soal "pilih semua": array angka unik (tidak kosong).
+    let picked;
+    if (q.multi) {
+      const ok =
+        Array.isArray(choice) &&
+        choice.length >= 1 &&
+        choice.length <= q.options.length &&
+        choice.every(validIndex) &&
+        new Set(choice).size === choice.length;
+      if (!ok) return reply({ ok: false, error: 'Pilihan tidak valid.' });
+      picked = [...choice].sort((a, b) => a - b);
+    } else {
+      if (!validIndex(choice)) return reply({ ok: false, error: 'Pilihan tidak valid.' });
+      picked = [choice];
     }
 
     const duration = q.time * 1000;
-    // Waktu jawab dihitung di sisi host sejak soal dikirim, bukan dari jam HP pemain.
+    // Waktu jawab dihitung di sisi host sejak timer menjawab dibuka, bukan dari jam HP pemain.
     const elapsedMs = Math.min(Math.max(now - this.startedAt, 0), duration);
-    const correct = choice === q.correct;
+    // Benar hanya jika himpunan pilihan PERSIS sama dengan kunci (semua atau tidak sama sekali).
+    const correct = picked.length === q.correctSet.length && picked.every((c, i) => c === q.correctSet[i]);
 
     this.answers.set(player.key, {
-      choice,
+      choice: q.multi ? picked : choice,
+      picked,
       correct,
       elapsedMs,
       points: correct ? kqScorePoints(elapsedMs, duration) : 0,
@@ -272,6 +301,7 @@ class KQGame {
       index: this.qIndex,
       total: this.quiz.questions.length,
       text: q.text, // pilihan jawaban baru dikirim saat question:open
+      multi: q.multi,
       time: q.time,
       readMs,
       remainingMs: readMs,
@@ -298,6 +328,7 @@ class KQGame {
     this.io.toHost('question:open', {
       index: this.qIndex,
       options: q.options,
+      multi: q.multi,
       time: q.time,
       remainingMs: duration,
       ...this.answeredPayload(),
@@ -307,6 +338,7 @@ class KQGame {
         index: this.qIndex,
         total: this.quiz.questions.length,
         optionCount: q.options.length,
+        multi: q.multi,
         time: q.time,
         remainingMs: duration,
       });
@@ -321,6 +353,7 @@ class KQGame {
       total: this.quiz.questions.length,
       phase: reading ? 'reading' : 'answering',
       optionCount: q.options.length, // pemain TIDAK menerima teks soal/jawaban
+      multi: q.multi,
       time: q.time,
       readMs: this.readMsCur,
       // Sisa waktu fase yang sedang berjalan (baca atau menjawab).
@@ -341,7 +374,7 @@ class KQGame {
     for (const p of this.players.values()) {
       const a = this.answers.get(p.key);
       if (!a) continue;
-      counts[a.choice] += 1;
+      for (const c of a.picked) counts[c] += 1; // soal "pilih semua": tiap pilihan dihitung
       if (a.correct) {
         p.score += a.points;
         p.totalMs += a.elapsedMs; // dipakai sebagai tie-breaker
@@ -363,7 +396,7 @@ class KQGame {
         score: p.score,
         rank: rankOf.get(p.key),
         totalPlayers: ranking.length,
-        correctIndex: q.correct,
+        correctIndexes: q.correctSet,
         isLast,
       };
       this.results.set(p.key, result);
@@ -375,7 +408,8 @@ class KQGame {
       total: this.quiz.questions.length,
       text: q.text,
       options: q.options,
-      correctIndex: q.correct,
+      correctIndexes: q.correctSet,
+      multi: q.multi,
       counts,
       top5: ranking.slice(0, 5).map((p) => ({ nick: p.nick, score: p.score })),
       isLast,

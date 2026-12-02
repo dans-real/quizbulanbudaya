@@ -83,9 +83,10 @@
     const quizErrors = [{}, { questions: [{ text: '', options: ['a', 'b'], correct: 0 }] },
       { questions: [{ text: 'x', options: ['a'], correct: 0 }] }, { questions: [{ text: 'x', options: ['a', 'b'], correct: 5 }] }];
     for (const data of quizErrors) {
-      try { kqParseQuiz(data); } catch (e) { check('questions.json', e.message); check('questions.json (dibungkus)', `Gagal membaca questions.json: ${e.message}`); }
+      try { kqParseQuiz(data); } catch (e) { check('file kuis', e.message); check('file kuis (dibungkus)', `Gagal membaca kuis-1.json: ${e.message}`); }
     }
-    check('questions.json', 'Gagal membaca questions.json: file tidak ditemukan');
+    check('file kuis', 'Gagal membaca kuis-1.json: file tidak ditemukan');
+    ['Gagal memuat daftar kuis.', 'Belum ada kuis di daftar.', 'Host memulai kuis lain. Gabung lagi dengan PIN baru ya!', 'Pilih SEMUA jawaban yang benar!', '10 soal', '1 soal'].forEach((t) => check('UI kuis', t));
 
     ['peer-unavailable', 'unavailable-id', 'timeout', 'network', 'whatever'].forEach((t) => check('jaringan', kqNetError({ type: t })));
 

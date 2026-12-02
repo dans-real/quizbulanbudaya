@@ -278,6 +278,7 @@ function showLobby() {
 /** Fase baca: soal tampil di layar host, HP pemain menunggu tombol jawab dibuka. */
 function showReady(q) {
   bi($('r-progress'), `Soal ${q.index + 1}/${q.total}`);
+  $('r-multi').hidden = !q.multi;
   setMood(mascots.ready, 'think');
   show('v-ready');
   KQAudio.play('read');
@@ -288,6 +289,14 @@ function showReady(q) {
 function openAnswer(q) {
   if (q.answered) return showWaiting();
   bi($('q-progress'), `Soal ${q.index + 1}/${q.total}`);
+  const multi = !!q.multi; // soal "pilih SEMUA": sentuh beberapa pilihan, lalu tekan Kirim
+  const picked = new Set();
+  const submit = $('submit-btn');
+  $('q-multi').hidden = !multi;
+  submit.hidden = !multi;
+  submit.disabled = true;
+  submit.onclick = multi ? () => answer([...picked].sort((a, b) => a - b)) : null;
+
   const grid = $('answer-grid');
   grid.className = `answer-grid n${q.optionCount}`;
   grid.textContent = '';
@@ -297,7 +306,19 @@ function openAnswer(q) {
     b.className = `answer opt-${i}`;
     b.setAttribute('aria-label', `Pilihan ${i + 1}`);
     b.textContent = SYMBOLS[i];
-    b.addEventListener('click', () => answer(i));
+    if (multi) {
+      b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', () => {
+        if (picked.has(i)) picked.delete(i);
+        else picked.add(i);
+        b.classList.toggle('picked', picked.has(i));
+        b.setAttribute('aria-pressed', String(picked.has(i)));
+        submit.disabled = picked.size === 0;
+        KQAudio.sfx('tick');
+      });
+    } else {
+      b.addEventListener('click', () => answer(i));
+    }
     grid.appendChild(b);
   }
   show('v-question');
@@ -313,9 +334,11 @@ function showWaiting() {
   show('v-wait');
 }
 
+/** choice = angka (soal biasa) atau array angka (soal "pilih semua"). */
 function answer(choice) {
   // Kunci tombol langsung agar tidak terkirim dua kali.
   document.querySelectorAll('.answer').forEach((b) => (b.disabled = true));
+  $('submit-btn').disabled = true;
   if (stopTimer) stopTimer();
   KQAudio.panic(false);
   KQAudio.sfx('sent');

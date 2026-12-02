@@ -13,7 +13,13 @@
     <div id="m-start"></div>
     <h1 data-en="Fun Quiz — Host" data-th="ควิซสนุก — โฮสต์">Kuis Seru — Host</h1>
     <p class="muted" data-en='You are the "server". Keep this tab open during the quiz.' data-th="คุณคือ “เซิร์ฟเวอร์” เปิดแท็บนี้ทิ้งไว้ตลอดการแข่งขัน">Kamu jadi "server"-nya. Biarkan tab ini terbuka selama kuis berlangsung.</p>
-    <button class="btn big pulse" id="create-btn" data-en="Create Game" data-th="สร้างเกม">Buat Game</button>
+    <section class="quiz-picker" aria-labelledby="pick-title">
+      <h3 id="pick-title" data-en="Choose a quiz" data-th="เลือกชุดคำถาม">Pilih kuis</h3>
+      <div class="quiz-list" id="quiz-list" role="radiogroup" aria-labelledby="pick-title">
+        <p class="muted" id="quiz-loading" data-en="Loading quizzes…" data-th="กำลังโหลดรายการ…">Memuat daftar kuis…</p>
+      </div>
+    </section>
+    <button class="btn big pulse" id="create-btn" disabled data-en="Create Game" data-th="สร้างเกม">Buat Game</button>
     <p class="error" id="start-error" role="alert"></p>
   </main>
 
@@ -40,6 +46,7 @@
     </div>
     <div class="timer-bar" style="max-width:1100px"><i id="hq-bar"></i></div>
     <div class="q-text" id="hq-text"></div>
+    <p class="multi-pill" id="hq-multi" hidden data-en="Pick ALL the correct answers!" data-th="เลือกคำตอบที่ถูกทั้งหมด!">Pilih SEMUA jawaban yang benar!</p>
     <div class="opt-grid" id="hq-options"></div>
     <p class="muted" id="hq-say"></p>
   </main>
@@ -71,7 +78,10 @@
       <h3 data-en="Full ranking" data-th="อันดับทั้งหมด">Peringkat lengkap</h3>
       <ol class="board" id="full-rank"></ol>
     </section>
-    <button class="btn big" id="restart-btn" data-en="Play Again" data-th="เล่นอีกครั้ง">Main Lagi</button>
+    <div class="btn-row">
+      <button class="btn big" id="restart-btn" data-en="Play Again" data-th="เล่นอีกครั้ง">Main Lagi</button>
+      <button class="btn big alt" id="other-btn" data-en="Choose Another Quiz" data-th="เลือกชุดคำถามอื่น">Pilih Kuis Lain</button>
+    </div>
   </main>
 
   <script src="js/vendor/peerjs.min.js"></script>

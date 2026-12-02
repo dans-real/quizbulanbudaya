@@ -2,7 +2,7 @@
 
 // Terjemahan kecil di bawah setiap teks Indonesia pada tampilan web:
 // baris pertama Inggris (en), baris kedua Thai (th).
-// Isi kuis (soal & pilihan jawaban dari questions.json, nickname) TIDAK diterjemahkan.
+// Isi kuis (soal & pilihan jawaban dari file kuis, judul kuis, nickname) TIDAK diterjemahkan.
 //
 // Dua cara pakai:
 //  - HTML statis : tambahkan atribut data-en="..." dan data-th="..." pada elemen.
@@ -93,7 +93,11 @@ const KQ_TR = {
   'Terlalu lama menyambung ke host. Cek internet kalian berdua.': ['Took too long to reach the host. Check both of your internet connections.', 'เชื่อมต่อกับโฮสต์นานเกินไป ตรวจสอบอินเทอร์เน็ตของทั้งสองฝ่าย'],
   'Tidak bisa terhubung ke server perantara. Cek koneksi internet, lalu coba lagi.': ['Cannot reach the relay server. Check your internet connection, then try again.', 'เชื่อมต่อเซิร์ฟเวอร์ตัวกลางไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองอีกครั้ง'],
   'Koneksi bermasalah. Coba lagi.': ['Connection problem. Try again.', 'การเชื่อมต่อมีปัญหา ลองอีกครั้ง'],
-  'questions.json harus berisi minimal 1 soal.': ['questions.json must contain at least 1 question.', 'questions.json ต้องมีคำถามอย่างน้อย 1 ข้อ'],
+  'File kuis harus berisi minimal 1 soal.': ['The quiz file must contain at least 1 question.', 'ไฟล์ชุดคำถามต้องมีอย่างน้อย 1 ข้อ'],
+  'Gagal memuat daftar kuis.': ['Failed to load the quiz list.', 'โหลดรายการชุดคำถามไม่สำเร็จ'],
+  'Belum ada kuis di daftar.': ['There are no quizzes in the list yet.', 'ยังไม่มีชุดคำถามในรายการ'],
+  'Host memulai kuis lain. Gabung lagi dengan PIN baru ya!': ['The host is starting another quiz. Join again with the new PIN!', 'โฮสต์กำลังเริ่มชุดคำถามอื่น เข้าร่วมอีกครั้งด้วย PIN ใหม่!'],
+  'Pilih SEMUA jawaban yang benar!': ['Pick ALL the correct answers!', 'เลือกคำตอบที่ถูกทั้งหมด!'],
 };
 
 // Teks dengan angka/bagian dinamis. [pola, fungsi -> [Inggris, Thai]]
@@ -108,9 +112,10 @@ const KQ_TR_RULES = [
   [/^Soal (\d+): "text" wajib diisi\.$/, (m) => [`Question ${m[1]}: "text" is required.`, `คำถามที่ ${m[1]}: ต้องกรอก "text"`]],
   [/^Soal (\d+): "options" harus berisi 2 sampai 4 pilihan\.$/, (m) => [`Question ${m[1]}: "options" must have 2 to 4 choices.`, `คำถามที่ ${m[1]}: "options" ต้องมี 2 ถึง 4 ตัวเลือก`]],
   [/^Soal (\d+): "correct" harus index pilihan yang valid \(mulai dari 0\)\.$/, (m) => [`Question ${m[1]}: "correct" must be a valid choice index (starting at 0).`, `คำถามที่ ${m[1]}: "correct" ต้องเป็นลำดับตัวเลือกที่ถูกต้อง (เริ่มจาก 0)`]],
-  [/^Gagal membaca questions\.json: (.+)$/, (m) => {
-    const inner = kqTranslatePair(m[1]);
-    return [`Failed to read questions.json: ${inner[0] || m[1]}`, `อ่าน questions.json ไม่สำเร็จ: ${inner[1] || m[1]}`];
+  [/^(\d+) soal$/, (m) => [`${m[1]} ${m[1] === '1' ? 'question' : 'questions'}`, `${m[1]} ข้อ`]],
+  [/^Gagal membaca (\S+): (.+)$/, (m) => {
+    const inner = kqTranslatePair(m[2]);
+    return [`Failed to read ${m[1]}: ${inner[0] || m[2]}`, `อ่าน ${m[1]} ไม่สำเร็จ: ${inner[1] || m[2]}`];
   }],
 ];
 

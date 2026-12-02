@@ -1,0 +1,110 @@
+{
+  "title": "Kuis 1 – Tarian Tradisional Tanduk Majeng",
+  "time": 25,
+  "questions": [
+    {
+      "text": "Tarian Tanduk Majeng berasal dari daerah mana?",
+      "options": [
+        "Pulau Bali",
+        "Pulau Madura",
+        "Pulau Sumatera",
+        "Pulau Kalimantan"
+      ],
+      "correct": 1
+    },
+    {
+      "text": "Apa judul lagu Madura yang mengiringi tarian Tanduk Majeng?",
+      "options": [
+        "Rek Ayo Rek",
+        "Ampar-Ampar Pisang",
+        "Tanduk Majeng",
+        "Gundul-Gundul Pacul"
+      ],
+      "correct": 2
+    },
+    {
+      "text": "Siapa pencipta lagu Tanduk Majeng berdasarkan materi?",
+      "options": [
+        "R. Amiruddin Tjitraprawira",
+        "Ismail Marzuki",
+        "W.R. Supratman",
+        "Gesang"
+      ],
+      "correct": 0
+    },
+    {
+      "text": "Sekitar tahun berapa lagu Tanduk Majeng diciptakan?",
+      "options": [
+        "1920",
+        "1930",
+        "1950",
+        "1940"
+      ],
+      "correct": 3
+    },
+    {
+      "text": "Apa pekerjaan masyarakat Madura yang menjadi cerita utama lagu Tanduk Majeng?",
+      "options": [
+        "Petani",
+        "Nelayan",
+        "Pedagang",
+        "Peternak"
+      ],
+      "correct": 1
+    },
+    {
+      "text": "Dalam materi, kata \"Tanduk\" menggambarkan situasi apa?",
+      "options": [
+        "Melihat perahu datang dari laut",
+        "Melihat ikan berenang",
+        "Membuat perahu baru",
+        "Berlayar menuju pulau"
+      ],
+      "correct": 0
+    },
+    {
+      "text": "Apa arti kata \"Majeng\" dalam materi Tanduk Majeng?",
+      "options": [
+        "Berlayar",
+        "Berdagang",
+        "Menangkap ikan",
+        "Membangun kapal"
+      ],
+      "correct": 2
+    },
+    {
+      "text": "Apa nama busana tradisional yang dikenakan penari laki-laki?",
+      "options": [
+        "Marlena",
+        "Kebaya",
+        "Udheng",
+        "Sakera"
+      ],
+      "correct": 3
+    },
+    {
+      "text": "Apa nama ikat kepala batik Madura yang dikenakan penari laki-laki?",
+      "options": [
+        "Selendang",
+        "Udheng",
+        "Sarung",
+        "Destar"
+      ],
+      "correct": 1
+    },
+    {
+      "text": "Pilih SEMUA nilai yang digambarkan dalam tarian Tanduk Majeng!",
+      "options": [
+        "Keberanian",
+        "Kerja keras",
+        "Kemalasan",
+        "Kasih sayang keluarga dan rasa syukur"
+      ],
+      "correct": [
+        0,
+        1,
+        3
+      ]
+    }
+  ]
+}

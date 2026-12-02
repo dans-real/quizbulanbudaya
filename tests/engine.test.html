@@ -76,6 +76,74 @@
       eq(one({ readTime: -3 }, { readTime: 'abc' }), 5, 'nilai tak valid -> default');
     });
 
+    test('waktu menjawab: default kuis menimpa 20 detik, per soal menimpa default kuis', () => {
+      const t = (extra, qExtra) => kqParseQuiz({ ...extra, questions: [{ text: 'x', options: ['a', 'b'], correct: 0, ...qExtra }] }).questions[0].time;
+      eq(t({}, {}), 20, 'tanpa pengaturan = 20');
+      eq(t({ time: 25 }, {}), 25, 'default kuis 25');
+      eq(t({ time: 25 }, { time: 40 }), 40, 'per soal menimpa');
+      eq(t({ time: 'abc' }, { time: -1 }), 20, 'tidak valid -> 20');
+    });
+
+    test('soal "pilih semua": "correct" array divalidasi dan ditandai multi', () => {
+      const q = (correct) => kqParseQuiz({ questions: [{ text: 'x', options: ['a', 'b', 'c', 'd'], correct }] }).questions[0];
+      eq(q(1).multi, false);
+      eq(q(1).correctSet, [1]);
+      eq(q([3, 0, 1]).multi, true);
+      eq(q([3, 0, 1]).correctSet, [0, 1, 3], 'diurutkan');
+      const bad = (correct) => {
+        try { q(correct); } catch (e) { return ok(/Soal 1.*correct/.test(e.message), e.message); }
+        throw new Error(`seharusnya menolak ${JSON.stringify(correct)}`);
+      };
+      bad([]); bad([0, 0]); bad([0, 4]); bad([-1]); bad(['0']); bad(7);
+    });
+
+    test('soal "pilih semua": hanya himpunan jawaban yang persis sama yang benar', () => {
+      const quiz = { questions: [
+        { text: 'Pilih semua', options: ['a', 'b', 'c', 'd'], correct: [0, 2], time: 10 },
+        { text: 'Biasa', options: ['a', 'b'], correct: 1, time: 10 },
+      ] };
+      const { game, last, lastHost } = setup(quiz);
+      ['a', 'b', 'c', 'd', 'e'].forEach((id) => game.join(id, { nickname: `P${id}`, token: id }));
+      game.start();
+
+      eq(lastHost('question:open').multi, true, 'host diberi tahu ini soal pilih semua');
+      eq(last('a', 'question:open').multi, true, 'pemain diberi tahu');
+
+      game.answer('c', 1);
+      eq(last('c', 'answered').ok, false, 'angka tunggal ditolak di soal pilih semua');
+      game.answer('d', [0, 0]);
+      eq(last('d', 'answered').ok, false, 'pilihan ganda duplikat ditolak');
+      game.answer('d', []);
+      eq(last('d', 'answered').ok, false, 'array kosong ditolak');
+      game.answer('d', [0, 9]);
+      eq(last('d', 'answered').ok, false, 'indeks di luar rentang ditolak');
+
+      game.answer('a', [2, 0]);   // urutan bebas, tepat -> benar
+      game.answer('b', [0]);      // kurang -> salah
+      game.answer('c', [0, 1, 2]); // kelebihan -> salah
+      game.answer('d', [0, 2, 3]); // kelebihan -> salah
+      game.answer('e', [0, 2]);   // tepat -> benar
+      eq(game.state, 'reveal');
+
+      eq(last('a', 'question:end').correct, true);
+      eq(last('e', 'question:end').correct, true);
+      eq(last('b', 'question:end').correct, false, 'sebagian benar tidak dapat poin');
+      eq(last('b', 'question:end').points, 0);
+      eq(last('c', 'question:end').correct, false);
+      eq(last('d', 'question:end').correct, false);
+      eq(lastHost('question:end').correctIndexes, [0, 2]);
+      eq(lastHost('question:end').counts, [5, 1, 4, 1], 'tiap pilihan yang dipilih dihitung');
+      eq(last('a', 'question:end').points, 1000);
+
+      game.next(); // soal biasa menolak array
+      game.answer('a', [1]);
+      eq(last('a', 'answered').ok, false, 'array ditolak di soal biasa');
+      game.answer('a', 1);
+      eq(last('a', 'answered').ok, true);
+      eq(lastHost('question:open').multi, false);
+      game.end('x');
+    });
+
     test('rumus skor: instan 1000, tengah 750, detik terakhir 500', () => {
       eq(kqScorePoints(0, 10000), 1000);
       eq(kqScorePoints(5000, 10000), 750);
