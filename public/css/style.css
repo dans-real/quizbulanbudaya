@@ -51,7 +51,7 @@ h2 { font-size: clamp(1.6rem, 4vw, 2.4rem); font-weight: 800; }
   z-index: 1;
   display: none;
   min-height: 100vh;
-  padding: 24px;
+  padding: 58px 24px 24px; /* ruang atas untuk tombol suara */
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -229,6 +229,7 @@ input:focus { outline: 4px solid var(--brand); outline-offset: 2px; }
 .timer-bar > i { display: block; height: 100%; width: 100%; background: var(--green); }
 .timer-bar > i.warn { background: var(--yellow); }
 .timer-bar > i.danger { background: var(--red); }
+.timer-bar > i.read { background: var(--blue); }
 
 .timer-num {
   font-size: 2.2rem;
@@ -244,6 +245,7 @@ input:focus { outline: 4px solid var(--brand); outline-offset: 2px; }
   box-shadow: 0 4px 0 var(--ink);
   font-variant-numeric: tabular-nums;
 }
+.timer-num.read { background: #cfe3ff; }
 .timer-num.panic { background: var(--red); color: #fff; animation: panic 0.35s linear infinite; }
 @keyframes panic {
   0%, 100% { transform: rotate(0) scale(1); }
@@ -390,6 +392,16 @@ input:focus { outline: 4px solid var(--brand); outline-offset: 2px; }
 
 .answered-count { font-size: 1.5rem; font-weight: 800; }
 
+/* Fase baca: hanya soal yang tampil (besar), pilihan jawaban menyusul setelah jeda. */
+#h-question.reading .opt-grid { display: none; }
+#h-question.reading .timer-num { background: #cfe3ff; }
+#h-question.reading .q-text {
+  font-size: clamp(2.2rem, 5.5vw, 3.8rem);
+  padding: 44px 30px;
+  margin-top: 3vh;
+  animation: pop 0.5s var(--bounce);
+}
+
 .reveal-cols {
   width: 100%;
   max-width: 1100px;
@@ -535,6 +547,52 @@ input:focus { outline: 4px solid var(--brand); outline-offset: 2px; }
   animation: pop 0.4s var(--bounce);
 }
 .banner[hidden] { display: none; }
+
+/* ---------- Terjemahan kecil di bawah teks Indonesia ---------- */
+small.tr {
+  display: block;
+  font-size: max(0.78rem, 0.42em);
+  font-weight: 600;
+  font-style: italic;
+  line-height: 1.25;
+  letter-spacing: 0;
+  opacity: 0.72;
+  margin-top: 2px;
+}
+[id^="h-"] small.tr { font-size: max(1rem, 0.42em); }
+
+/* ---------- Tombol suara ---------- */
+.sound-bar { position: fixed; top: 10px; right: 10px; z-index: 70; display: flex; gap: 8px; }
+.sound-btn {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  font-size: 1.15rem;
+  line-height: 1;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 0.12s var(--bounce);
+}
+.sound-btn:hover { transform: translateY(-2px) rotate(-6deg); }
+.sound-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+.sound-btn:focus-visible { outline: 4px solid var(--brand); outline-offset: 2px; }
+.sound-btn.off { background: #e7e1f3; filter: grayscale(1); opacity: 0.7; }
+.sound-btn.off::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  top: 50%;
+  height: 4px;
+  background: var(--red);
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  rotate: -40deg;
+}
 
 /* ---------- Responsif & aksesibilitas ---------- */
 @media (max-width: 760px) {

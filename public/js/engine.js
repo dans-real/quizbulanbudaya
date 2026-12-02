@@ -11,14 +11,21 @@
  * ----------
  * Pemain -> mesin : join(connId, {nickname, token}), answer(connId, choice), leave(connId)
  * Host   -> mesin : start(), next(), restart(), end(reason)
- * Mesin -> host   : lobby:update, question:start, question:answered,
+ * Mesin -> host   : lobby:update, question:start, question:open, question:answered,
  *                   question:end, game:podium, game:reset
- * Mesin -> pemain : joined, answered, game:lobby, question:start,
+ * Mesin -> pemain : joined, answered, game:lobby, question:start, question:open,
  *                   question:end, game:podium, game:ended
+ *
+ * FASE SOAL
+ * ---------
+ * question:start = soal muncul, pemain BELUM boleh menjawab (fase baca, default 5 detik).
+ * question:open  = fase baca selesai, tombol jawab aktif dan timer menjawab mulai.
+ * Skor dihitung dari saat question:open, bukan dari question:start.
  */
 
 const KQ_MAX_NICK = 15;
 const KQ_DEFAULT_TIME = 20; // detik, jika soal tidak punya "time"
+const KQ_DEFAULT_READ_TIME = 5; // detik jeda baca soal sebelum timer menjawab mulai
 const KQ_MAX_POINTS = 1000;
 
 /** Validasi data questions.json. Melempar Error dengan pesan jelas jika salah. */
@@ -26,6 +33,12 @@ function kqParseQuiz(data) {
   if (!data || !Array.isArray(data.questions) || data.questions.length === 0) {
     throw new Error('questions.json harus berisi minimal 1 soal.');
   }
+  // "readTime" (detik) di level kuis = jeda baca default; boleh ditimpa per soal. 0 = tanpa jeda.
+  const readOr = (value, fallback) => {
+    const n = Number(value);
+    return value !== undefined && value !== null && Number.isFinite(n) && n >= 0 ? n : fallback;
+  };
+  const defaultRead = readOr(data.readTime, KQ_DEFAULT_READ_TIME);
   const questions = data.questions.map((q, i) => {
     const n = i + 1;
     if (!q || typeof q.text !== 'string' || !q.text.trim()) {
@@ -43,6 +56,7 @@ function kqParseQuiz(data) {
       options: q.options.map(String),
       correct: q.correct,
       time: Number.isFinite(time) && time > 0 ? time : KQ_DEFAULT_TIME,
+      readTime: readOr(q.readTime, defaultRead),
     };
   });
   return { title: String(data.title || 'Kuis'), questions };
@@ -59,21 +73,25 @@ function kqScorePoints(elapsedMs, durationMs) {
 
 class KQGame {
   /**
-   * @param {{quiz: object, pin: string, io: object, now?: () => number}} opts
+   * @param {{quiz: object, pin: string, io: object, now?: () => number, readMs?: number}} opts
    *   `now` bisa diganti (untuk uji) agar waktu jawab bisa diatur.
+   *   `readMs` (opsional) memaksa jeda baca semua soal; default dari questions.json (5 detik).
    */
-  constructor({ quiz, pin, io, now = () => Date.now() }) {
+  constructor({ quiz, pin, io, now = () => Date.now(), readMs }) {
     this.quiz = quiz;
     this.pin = pin;
     this.io = io;
     this.now = now;
-    this.state = 'lobby'; // lobby | question | reveal | podium | ended
+    this.readMs = readMs;
+    this.state = 'lobby'; // lobby | reading | question | reveal | podium | ended
     this.qIndex = -1;
     this.players = new Map(); // key (nickname huruf kecil) -> pemain
     this.answers = new Map(); // key pemain -> jawaban soal aktif
     this.results = null; // hasil soal terakhir per pemain (untuk yang masuk kembali)
-    this.startedAt = 0;
-    this.endsAt = 0;
+    this.readEndsAt = 0; // akhir fase baca
+    this.readMsCur = 0; // lama fase baca soal aktif
+    this.startedAt = 0; // awal fase menjawab
+    this.endsAt = 0; // akhir fase menjawab
     this.timer = null;
   }
 
@@ -168,6 +186,7 @@ class KQGame {
     const reply = (res) => this.io.toConn(connId, 'answered', res);
     const player = this.playerByConn(connId);
     if (!player) return reply({ ok: false, error: 'Belum bergabung.' });
+    if (this.state === 'reading') return reply({ ok: false, error: 'Soal belum dibuka, baca dulu ya!' });
     if (this.state !== 'question') return reply({ ok: false, error: 'Soal sudah ditutup.' });
 
     const now = this.now();
@@ -241,34 +260,71 @@ class KQGame {
 
   startQuestion() {
     const q = this.quiz.questions[this.qIndex];
-    const duration = q.time * 1000;
+    const readMs = this.readMs !== undefined ? this.readMs : q.readTime * 1000;
 
-    this.state = 'question';
+    // Fase 1 (baca): soal tampil, tapi belum ada yang boleh menjawab.
+    this.state = 'reading';
     this.answers = new Map();
-    this.startedAt = this.now();
-    this.endsAt = this.startedAt + duration;
-    this.timer = setTimeout(() => this.endQuestion(), duration);
+    this.readEndsAt = this.now() + readMs;
+    this.readMsCur = readMs;
 
     this.io.toHost('question:start', {
       index: this.qIndex,
       total: this.quiz.questions.length,
-      text: q.text,
+      text: q.text, // pilihan jawaban baru dikirim saat question:open
+      time: q.time,
+      readMs,
+      remainingMs: readMs,
+      ...this.answeredPayload(),
+    });
+    for (const p of this.players.values()) this.toPlayer(p, 'question:start', this.playerQuestion(p));
+
+    if (readMs <= 0) this.openQuestion();
+    else this.timer = setTimeout(() => this.openQuestion(), readMs);
+  }
+
+  /** Fase 2 (menjawab): tombol aktif dan timer mulai. Waktu jawab dihitung dari sini. */
+  openQuestion() {
+    if (this.state !== 'reading') return;
+    clearTimeout(this.timer);
+    const q = this.quiz.questions[this.qIndex];
+    const duration = q.time * 1000;
+
+    this.state = 'question';
+    this.startedAt = this.now();
+    this.endsAt = this.startedAt + duration;
+    this.timer = setTimeout(() => this.endQuestion(), duration);
+
+    this.io.toHost('question:open', {
+      index: this.qIndex,
       options: q.options,
       time: q.time,
       remainingMs: duration,
       ...this.answeredPayload(),
     });
-    for (const p of this.players.values()) this.toPlayer(p, 'question:start', this.playerQuestion(p));
+    for (const p of this.players.values()) {
+      this.toPlayer(p, 'question:open', {
+        index: this.qIndex,
+        total: this.quiz.questions.length,
+        optionCount: q.options.length,
+        time: q.time,
+        remainingMs: duration,
+      });
+    }
   }
 
   playerQuestion(player) {
     const q = this.quiz.questions[this.qIndex];
+    const reading = this.state === 'reading';
     return {
       index: this.qIndex,
       total: this.quiz.questions.length,
+      phase: reading ? 'reading' : 'answering',
       optionCount: q.options.length, // pemain TIDAK menerima teks soal/jawaban
       time: q.time,
-      remainingMs: Math.max(0, this.endsAt - this.now()),
+      readMs: this.readMsCur,
+      // Sisa waktu fase yang sedang berjalan (baca atau menjawab).
+      remainingMs: Math.max(0, (reading ? this.readEndsAt : this.endsAt) - this.now()),
       answered: this.answers.has(player.key),
     };
   }
@@ -346,6 +402,7 @@ class KQGame {
       case 'lobby':
         this.toPlayer(player, 'game:lobby', { nick: player.nick });
         break;
+      case 'reading':
       case 'question':
         this.toPlayer(player, 'question:start', this.playerQuestion(player));
         break;

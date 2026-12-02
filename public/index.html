@@ -8,17 +8,17 @@
 </head>
 <body>
 
-  <div class="banner" id="banner" role="status" hidden>Koneksi goyang… Bobo lagi nyambungin lagi 🔌</div>
+  <div class="banner" id="banner" role="status" hidden data-en="Connection is shaky… Bobo is reconnecting 🔌">Koneksi goyang… Bobo lagi nyambungin lagi 🔌</div>
 
   <!-- Gabung -->
   <main class="view active" id="v-join">
     <div id="m-join"></div>
-    <h1>Kuis Seru!</h1>
-    <p class="muted">Masukin PIN dari layar host, terus pilih nama paling keren.</p>
+    <h1 data-en="Fun Quiz!">Kuis Seru!</h1>
+    <p class="muted" data-en="Enter the PIN from the host screen, then pick the coolest name.">Masukin PIN dari layar host, terus pilih nama paling keren.</p>
     <form class="card" id="join-form" autocomplete="off">
       <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Game PIN" aria-label="Game PIN" required>
-      <input id="nick" maxlength="15" placeholder="Nama keren kamu" aria-label="Nickname" required>
-      <button class="btn" type="submit" id="join-btn">Gas masuk! 🚀</button>
+      <input id="nick" maxlength="15" placeholder="Nama keren kamu / Your cool name" aria-label="Nickname" required>
+      <button class="btn" type="submit" id="join-btn" data-en="Let's go in! 🚀">Gas masuk! 🚀</button>
       <p class="error" id="join-error" role="alert"></p>
     </form>
   </main>
@@ -26,9 +26,19 @@
   <!-- Lobby -->
   <main class="view" id="v-lobby">
     <div id="m-lobby"></div>
-    <h2>Kamu sudah masuk!</h2>
+    <h2 data-en="You're in!">Kamu sudah masuk!</h2>
     <div class="chip" id="lobby-nick"></div>
     <p class="bubble" id="lobby-say" aria-live="polite"></p>
+  </main>
+
+  <!-- Siap-siap: soal tampil di layar host, tombol jawab belum aktif -->
+  <main class="view" id="v-ready">
+    <div id="m-ready"></div>
+    <strong id="r-progress"></strong>
+    <h2 data-en="Read the question on the host screen!">Baca soalnya di layar host!</h2>
+    <div class="timer-num read" id="r-time">5</div>
+    <div class="timer-bar"><i class="read" id="r-bar"></i></div>
+    <p class="muted" data-en="Get those thumbs ready…">Siapin jempolnya…</p>
   </main>
 
   <!-- Soal -->
@@ -44,7 +54,7 @@
   <!-- Menunggu setelah menjawab -->
   <main class="view" id="v-wait">
     <div id="m-wait"></div>
-    <h2 id="wait-title">Jawaban terkirim!</h2>
+    <h2 id="wait-title" data-en="Answer sent!">Jawaban terkirim!</h2>
     <p class="bubble" id="wait-say" aria-live="polite"></p>
   </main>
 
@@ -56,30 +66,32 @@
       <p class="stat" id="result-points"></p>
     </div>
     <p class="bubble" id="result-say"></p>
-    <p class="stat">Skor: <b id="result-score">0</b> · Peringkat: <b id="result-rank">-</b></p>
-    <p class="muted" id="result-hint">Lihat layar host untuk soal berikutnya.</p>
+    <p class="stat" data-en="Score · Rank">Skor: <b id="result-score">0</b> · Peringkat: <b id="result-rank">-</b></p>
+    <p class="muted" id="result-hint" data-en="Watch the host screen for the next question.">Lihat layar host untuk soal berikutnya.</p>
   </main>
 
   <!-- Podium -->
   <main class="view" id="v-podium">
     <div id="m-podium"></div>
-    <h2 id="end-title">Permainan selesai!</h2>
+    <h2 id="end-title" data-en="Game over!">Permainan selesai!</h2>
     <div class="result-box ok" id="end-box">
       <p class="big-text" id="end-rank"></p>
       <p class="stat" id="end-nick"></p>
     </div>
     <p class="bubble" id="end-say"></p>
-    <p class="stat">Skor akhir: <b id="end-score">0</b></p>
+    <p class="stat" data-en="Final score">Skor akhir: <b id="end-score">0</b></p>
   </main>
 
   <!-- Game berakhir / error -->
   <main class="view" id="v-ended">
     <div id="m-ended"></div>
     <h2 id="ended-text"></h2>
-    <button class="btn" id="ended-btn">Gabung game lain</button>
+    <button class="btn" id="ended-btn" data-en="Join another game">Gabung game lain</button>
   </main>
 
   <script src="js/vendor/peerjs.min.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/audio.js"></script>
   <script src="js/common.js"></script>
   <script src="js/net.js"></script>
   <script src="js/player.js"></script>

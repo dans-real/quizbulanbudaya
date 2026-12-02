@@ -1,7 +1,8 @@
 # Prompt: Kuis Seru (Kahoot Classic, statis di GitHub Pages, UI/UX lucu)
 
 Versi 2 dari prompt awal. Perubahan: tanpa server Node (jalan di GitHub Pages lewat
-WebRTC P2P) dan ada bagian **UI/UX lucu**.
+WebRTC P2P), bagian **UI/UX lucu**, jeda baca soal 5 detik, terjemahan Inggris kecil,
+serta musik latar & efek suara.
 
 ```text
 Kamu adalah web full stack developer senior. Buatkan aplikasi web kuis real-time bergaya Kahoot "Classic" yang SIMPEL, kodenya rapi, dan tampilannya LUCU.
@@ -32,9 +33,10 @@ Soal & jawaban akan saya berikan. Siapkan 3 soal contoh sebagai placeholder. For
 1. Host (/host.html): klik "Buat Game" -> muncul Game PIN 6 digit besar, alamat untuk pemain, dan daftar nickname pemain yang masuk secara live + tombol "Mulai".
 2. Pemain (/): input Game PIN + nickname -> masuk lobby.
 3. Validasi nickname: wajib, maks 15 karakter, tidak boleh duplikat (huruf besar/kecil dianggap sama).
-4. Per soal:
-   - Layar host: teks soal, 2-4 kotak opsi berwarna + simbol, timer hitung mundur, jumlah pemain yang sudah menjawab.
-   - Layar pemain: hanya tombol besar berwarna + simbol (merah ▲, biru ◆, kuning ●, hijau ■), tanpa teks soal.
+4. Per soal (dua fase):
+   - FASE BACA (default 5 detik, bisa diatur lewat "readTime" per kuis/per soal): layar host hanya menampilkan teks soal + hitung mundur biru "Baca soalnya dulu!"; HP pemain menampilkan "Baca soalnya di layar host!" dan tombol belum aktif. Jawaban yang masuk di fase ini ditolak.
+   - FASE MENJAWAB: host menampilkan 2-4 kotak opsi berwarna + simbol, timer hitung mundur, jumlah pemain yang sudah menjawab; HP pemain menampilkan tombol besar berwarna + simbol (merah ▲, biru ◆, kuning ●, hijau ■), tanpa teks soal.
+   - Timer menjawab dan perhitungan skor baru mulai setelah fase baca selesai.
    - Soal ditutup saat timer habis ATAU semua pemain online sudah menjawab.
    - Jawaban hanya sekali per soal; waktu & pilihan divalidasi di engine host (anti-curang).
 5. Setelah soal ditutup:
@@ -75,6 +77,18 @@ Gaya: kartun ceria, bukan korporat. Tetap jelas dibaca dari jauh (proyektor) dan
 5. Aksesibilitas tetap utama: simbol di setiap warna opsi (ramah buta warna), kontras tinggi, `aria-live` untuk hasil, fokus keyboard terlihat, dan `prefers-reduced-motion` mematikan animasi besar & confetti.
 6. Lucu tapi tidak menghalangi: animasi tidak boleh menunda tombol bisa ditekan atau membuat timer sulit dibaca; teks jenaka tidak pernah mengganti informasi penting (skor, poin, peringkat).
 
+## Terjemahan
+- Semua teks antarmuka berbahasa Indonesia diberi terjemahan Inggris kecil (miring, lebih redup) tepat di bawahnya, termasuk teks jenaka Bobo, tombol, label, dan pesan error.
+- Soal, pilihan jawaban, dan nickname TIDAK diterjemahkan.
+- Teks statis lewat atribut data-en; teks dinamis lewat kamus terjemahan (i18n.js). Semuanya dirender dengan textContent.
+
+## Musik latar & efek suara
+- Disintesis dengan Web Audio API (tanpa file audio). Tombol 🎵 (musik) dan 🔔 (efek) di pojok kanan atas, pilihan diingat per perangkat. Suara baru aktif setelah interaksi pertama pengguna (aturan autoplay browser).
+- Layar host memutar musik latar + efek; HP pemain hanya efek (musik opsional, default mati agar banyak HP di satu ruangan tidak berisik).
+- Lagu: lobby (santai ceria), fase baca 5 detik (penasaran, makin tegang menuju timer), timer menjawab (berenergi; 5 detik terakhir dipercepat + detak per detik), hasil soal (jazz ringan), podium (gulungan drum -> fanfare -> musik pesta, selaras dengan animasi blok podium).
+- Efek: pemain masuk, tombol dibuka, jawaban terkirim, benar, salah, waktu habis, fanfare juara.
+- Pindah antar lagu dengan fade pendek; tidak ada lagu yang menumpuk.
+
 ## Penanganan error
 - PIN salah / game sudah dimulai / nickname dobel -> pesan jelas dan lucu di layar pemain.
 - Pemain terputus -> tetap tercatat; masuk kembali dengan nickname sama (refresh otomatis masuk lagi, ada banner "menyambung ulang").
@@ -84,8 +98,8 @@ Gaya: kartun ceria, bukan korporat. Tetap jelas dibaca dari jauh (proyektor) dan
 ## Struktur proyek
 public/index.html (pemain), public/host.html, public/questions.json
 public/css/style.css
-public/js/engine.js, net.js, common.js, host.js, player.js, vendor/peerjs.min.js
-tests/engine.test.html (uji engine di browser, tanpa Node)
+public/js/engine.js, net.js, audio.js, i18n.js, common.js, host.js, player.js, vendor/peerjs.min.js
+tests/engine.test.html (uji engine di browser, tanpa Node), tests/audio.test.html (level audio, render offline)
 .github/workflows/pages.yml
 README.md (cara menjalankan lokal, deploy ke GitHub Pages, ganti soal, batasan P2P)
 

@@ -113,17 +113,25 @@ function mountDoodles() {
  * Hitung mundur di sisi klien. Host adalah sumber kebenaran: klien hanya
  * menerima sisa waktu (ms) lalu menampilkannya. Mengembalikan fungsi untuk berhenti.
  * 5 detik terakhir: angka timer "panik" (gemetar & merah).
+ * `onSecond(detikTersisa)` (opsional) dipanggil sekali tiap angka detik berganti.
+ * `neutral` = hitung mundur fase baca: bar biru dan tanpa mode panik.
  */
-function startCountdown(remainingMs, durationMs, numEl, barEl) {
+function startCountdown(remainingMs, durationMs, numEl, barEl, onSecond, neutral = false) {
   const end = Date.now() + remainingMs;
   let raf = 0;
+  let lastSec = -1;
   const tick = () => {
     const left = Math.max(0, end - Date.now());
     const fraction = Math.min(1, left / durationMs);
-    numEl.textContent = Math.ceil(left / 1000);
-    numEl.classList.toggle('panic', left > 0 && left <= 5000);
+    const sec = Math.ceil(left / 1000);
+    numEl.textContent = sec;
+    if (onSecond && sec !== lastSec) {
+      lastSec = sec;
+      onSecond(sec);
+    }
+    numEl.classList.toggle('panic', !neutral && left > 0 && left <= 5000);
     barEl.style.width = `${fraction * 100}%`;
-    barEl.className = fraction > 0.5 ? '' : fraction > 0.25 ? 'warn' : 'danger';
+    barEl.className = neutral ? 'read' : fraction > 0.5 ? '' : fraction > 0.25 ? 'warn' : 'danger';
     if (left > 0) raf = requestAnimationFrame(tick);
   };
   tick();

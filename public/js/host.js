@@ -7,7 +7,11 @@ let game = null;
 let peer = null;
 let stopTimer = null;
 let lobbyTicker = null;
+let podiumTimers = [];
+let phase = 'lobby'; // lobby | reading | answering | reveal | podium
 const conns = new Map(); // connId -> koneksi data PeerJS
+
+KQAudio.init('host'); // musik latar menyala di layar host; tombol 🎵/🔔 untuk mematikan
 
 const mStart = $('m-start');
 const mLobby = $('m-lobby');
@@ -91,8 +95,11 @@ async function createGame() {
     renderLobby([]);
     startLobbyTicker();
     show('h-lobby');
+    phase = 'lobby';
+    KQAudio.unlock(); // klik "Buat Game" = interaksi yang mengizinkan suara
+    KQAudio.play('lobby');
   } catch (err) {
-    $('start-error').textContent = err.message;
+    bi($('start-error'), err.message);
   } finally {
     btn.disabled = false;
   }
@@ -108,7 +115,7 @@ function startLobbyTicker() {
   clearInterval(lobbyTicker);
   const tick = () => {
     const el = $('lobby-say');
-    el.textContent = pick(COPY.lobby);
+    bi(el, pick(COPY.lobby));
     el.classList.remove('pop');
     void el.offsetWidth;
     el.classList.add('pop');
@@ -129,6 +136,7 @@ function renderLobby(players) {
       chipEls.delete(nick);
     }
   }
+  let joined = 0;
   players.forEach((p) => {
     if (chipEls.has(p.nick)) return;
     const chip = document.createElement('span');
@@ -137,8 +145,10 @@ function renderLobby(players) {
     chip.textContent = p.nick;
     wrap.appendChild(chip);
     chipEls.set(p.nick, chip);
+    joined += 1;
   });
-  $('lobby-count').textContent = players.length === 0 ? 'Belum ada yang masuk…' : `${players.length} pemain siap tempur`;
+  if (joined > 0) KQAudio.sfx('pop');
+  bi($('lobby-count'), players.length === 0 ? 'Belum ada yang masuk…' : `${players.length} pemain siap tempur`);
   $('start-btn').disabled = players.length === 0;
   $('start-btn').classList.toggle('pulse', players.length > 0);
   setMood(mLobby, players.length > 0 ? 'cheer' : 'happy');
@@ -146,7 +156,7 @@ function renderLobby(players) {
 
 $('start-btn').addEventListener('click', () => {
   const res = game.start();
-  if (!res.ok) $('lobby-error').textContent = res.error;
+  if (!res.ok) bi($('lobby-error'), res.error);
 });
 
 // ---------------------------------------------------------------- Event dari mesin
@@ -160,47 +170,97 @@ const hostHandlers = {
 
   'game:reset'(data) {
     if (stopTimer) stopTimer();
+    clearPodiumTimers();
+    phase = 'lobby';
+    KQAudio.panic(false);
     renderLobby(data.players.filter((p) => p.connected));
     startLobbyTicker();
     show('h-lobby');
+    KQAudio.play('lobby');
   },
 
+  // Fase 1 (baca): hanya teks soal. Pilihan jawaban & timer menjawab menyusul di question:open.
   'question:start'(q) {
     clearInterval(lobbyTicker);
     if (stopTimer) stopTimer();
-    $('hq-progress').textContent = `Soal ${q.index + 1}/${q.total}`;
+    phase = 'reading';
+    KQAudio.panic(false);
+    const view = $('h-question');
+    view.classList.add('reading');
+    bi($('hq-progress'), `Soal ${q.index + 1}/${q.total}`);
     $('hq-text').textContent = q.text;
-    $('hq-say').textContent = pick(COPY.hostWait);
+    bi($('hq-answered'), 'Baca soalnya dulu!');
+    bi($('hq-say'), pick(COPY.hostWait));
+    $('hq-options').textContent = '';
+    show('h-question');
+    KQAudio.play('read');
+    if (q.remainingMs > 0) {
+      stopTimer = startCountdown(q.remainingMs, q.readMs, $('hq-time'), $('hq-bar'), null, true);
+    }
+  },
+
+  // Fase 2 (menjawab): pilihan muncul, tombol pemain aktif, timer menjawab berjalan.
+  'question:open'(q) {
+    if (stopTimer) stopTimer();
+    phase = 'answering';
+    $('h-question').classList.remove('reading');
     const grid = $('hq-options');
     grid.textContent = '';
     q.options.forEach((t, i) => grid.appendChild(optionBox(t, i)));
     setAnswered(q.answered, q.players);
-    show('h-question');
-    stopTimer = startCountdown(q.remainingMs, q.time * 1000, $('hq-time'), $('hq-bar'));
+    KQAudio.sfx('go');
+    KQAudio.play('answer');
+    stopTimer = startCountdown(q.remainingMs, q.time * 1000, $('hq-time'), $('hq-bar'), (sec) => {
+      if (sec > 0 && sec <= 5) {
+        KQAudio.panic(true); // 5 detik terakhir: lagu dipercepat + detak tiap detik
+        KQAudio.sfx('tick');
+      }
+    });
   },
 
   'question:answered'(d) {
-    setAnswered(d.answered, d.players);
+    if (phase === 'answering') setAnswered(d.answered, d.players);
   },
 
   'question:end'(r) {
     if (stopTimer) stopTimer();
-    $('hr-progress').textContent = `Soal ${r.index + 1}/${r.total} — Hasil`;
+    phase = 'reveal';
+    KQAudio.panic(false);
+    bi($('hr-progress'), `Soal ${r.index + 1}/${r.total} — Hasil`);
     $('hr-text').textContent = r.text;
-    $('next-btn').textContent = r.isLast ? 'Lihat Podium 🏆' : 'Lanjut →';
+    bi($('next-btn'), r.isLast ? 'Lihat Podium 🏆' : 'Lanjut →');
     renderBars(r);
     renderBoard($('hr-board'), r.top5);
     show('h-reveal');
+    KQAudio.sfx('ding');
+    KQAudio.play('reveal');
   },
 
   'game:podium'({ ranking }) {
     if (stopTimer) stopTimer();
+    phase = 'podium';
     renderPodium(ranking);
     renderBoard($('full-rank'), ranking);
     show('h-podium');
-    setTimeout(() => confetti(120), 3600); // setelah juara 1 naik
+    // Selaras dengan animasi blok podium: gulungan drum saat blok naik, lalu fanfare,
+    // confetti, dan musik pesta begitu juara 1 berdiri.
+    KQAudio.stop();
+    KQAudio.sfx('drumroll', 3.4);
+    clearPodiumTimers();
+    podiumTimers.push(
+      setTimeout(() => {
+        KQAudio.sfx('fanfare');
+        KQAudio.play('podium');
+        confetti(120);
+      }, 3600)
+    );
   },
 };
+
+function clearPodiumTimers() {
+  podiumTimers.forEach(clearTimeout);
+  podiumTimers = [];
+}
 
 function optionBox(text, i) {
   const box = document.createElement('div');
@@ -215,7 +275,7 @@ function optionBox(text, i) {
 }
 
 function setAnswered(answered, players) {
-  $('hq-answered').textContent = `${answered}/${players} sudah menjawab`;
+  bi($('hq-answered'), `${answered}/${players} sudah menjawab`);
 }
 
 /** Grafik jumlah pemilih tiap opsi; jawaban benar ditandai. */
@@ -287,9 +347,9 @@ function renderPodium(ranking) {
     const name = document.createElement('b');
     name.textContent = p.nick;
     const score = document.createElement('span');
-    score.textContent = `${p.score} poin`;
+    bi(score, `${p.score} poin`);
     const cap = document.createElement('em');
-    cap.textContent = COPY.podium[idx + 1];
+    bi(cap, COPY.podium[idx + 1]);
     who.append(name, score, cap);
 
     const block = document.createElement('div');

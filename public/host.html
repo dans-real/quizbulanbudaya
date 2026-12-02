@@ -11,27 +11,27 @@
   <!-- Mulai -->
   <main class="view active" id="h-start">
     <div id="m-start"></div>
-    <h1>Kuis Seru — Host</h1>
-    <p class="muted">Kamu jadi "server"-nya. Biarkan tab ini terbuka selama kuis berlangsung.</p>
-    <button class="btn big pulse" id="create-btn">Buat Game</button>
+    <h1 data-en="Fun Quiz — Host">Kuis Seru — Host</h1>
+    <p class="muted" data-en='You are the "server". Keep this tab open during the quiz.'>Kamu jadi "server"-nya. Biarkan tab ini terbuka selama kuis berlangsung.</p>
+    <button class="btn big pulse" id="create-btn" data-en="Create Game">Buat Game</button>
     <p class="error" id="start-error" role="alert"></p>
   </main>
 
   <!-- Lobby -->
   <main class="view" id="h-lobby">
     <h2 id="lobby-title"></h2>
-    <p class="muted">Buka alamat ini di HP, lalu masukkan Game PIN:</p>
+    <p class="muted" data-en="Open this address on your phone, then enter the Game PIN:">Buka alamat ini di HP, lalu masukkan Game PIN:</p>
     <p class="urls" id="lobby-url"></p>
     <div class="pin" id="lobby-pin" aria-label="Game PIN"></div>
     <div id="m-lobby"></div>
     <p class="bubble" id="lobby-say" aria-live="polite"></p>
     <p class="answered-count" id="lobby-count">0 pemain</p>
     <div class="chips" id="lobby-players"></div>
-    <button class="btn big" id="start-btn" disabled>Mulai!</button>
+    <button class="btn big" id="start-btn" disabled data-en="Start!">Mulai!</button>
     <p class="error" id="lobby-error" role="alert"></p>
   </main>
 
-  <!-- Soal -->
+  <!-- Soal: fase baca (soal saja) lalu fase menjawab (pilihan + timer) -->
   <main class="view host-view" id="h-question">
     <div class="topbar" style="max-width:1100px">
       <strong id="hq-progress"></strong>
@@ -48,16 +48,16 @@
   <main class="view host-view" id="h-reveal">
     <div class="topbar" style="max-width:1100px">
       <strong id="hr-progress"></strong>
-      <button class="btn" id="next-btn">Lanjut</button>
+      <button class="btn" id="next-btn" data-en="Next">Lanjut</button>
     </div>
     <div class="q-text" id="hr-text"></div>
     <div class="reveal-cols">
       <section class="panel">
-        <h3>Jawaban pemain</h3>
+        <h3 data-en="Players' answers">Jawaban pemain</h3>
         <div class="bars" id="hr-bars"></div>
       </section>
       <section class="panel">
-        <h3>Papan skor (Top 5)</h3>
+        <h3 data-en="Scoreboard (Top 5)">Papan skor (Top 5)</h3>
         <ol class="board" id="hr-board"></ol>
       </section>
     </div>
@@ -65,16 +65,18 @@
 
   <!-- Podium -->
   <main class="view host-view" id="h-podium">
-    <h1>🏆 Podium Juara</h1>
+    <h1 data-en="🏆 Champions' Podium">🏆 Podium Juara</h1>
     <div class="podium" id="podium"></div>
     <section class="panel full-rank">
-      <h3>Peringkat lengkap</h3>
+      <h3 data-en="Full ranking">Peringkat lengkap</h3>
       <ol class="board" id="full-rank"></ol>
     </section>
-    <button class="btn big" id="restart-btn">Main Lagi</button>
+    <button class="btn big" id="restart-btn" data-en="Play Again">Main Lagi</button>
   </main>
 
   <script src="js/vendor/peerjs.min.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/audio.js"></script>
   <script src="js/common.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/net.js"></script>

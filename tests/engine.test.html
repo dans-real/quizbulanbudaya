@@ -36,15 +36,19 @@
       ],
     };
 
-    /** Buat game dengan transport palsu + jam yang bisa diatur. */
-    function setup(quiz = QUIZ) {
+    /**
+     * Buat game dengan transport palsu + jam yang bisa diatur.
+     * readMs default 0 (tanpa jeda baca) agar uji lain tidak menunggu 5 detik;
+     * uji fase baca memberi nilai sendiri.
+     */
+    function setup(quiz = QUIZ, readMs = 0) {
       const clock = { t: 1_000_000 };
       const log = { host: [], conn: [] }; // [event, payload] / [connId, event, payload]
       const io = {
         toHost: (e, p) => log.host.push([e, p]),
         toConn: (id, e, p) => log.conn.push([id, e, p]),
       };
-      const game = new KQGame({ quiz: kqParseQuiz(quiz), pin: '123456', io, now: () => clock.t });
+      const game = new KQGame({ quiz: kqParseQuiz(quiz), pin: '123456', io, now: () => clock.t, readMs });
       const last = (id, e) => [...log.conn].reverse().find((x) => x[0] === id && x[1] === e)?.[2];
       const lastHost = (e) => [...log.host].reverse().find((x) => x[0] === e)?.[1];
       const events = (id) => log.conn.filter((x) => x[0] === id).map((x) => x[1]);
@@ -61,6 +65,15 @@
       bad({ questions: [{ text: 'x', options: ['a'], correct: 0 }] }, /Soal 1.*options/);
       bad({ questions: [{ text: 'x', options: ['a', 'b'], correct: 2 }] }, /Soal 1.*correct/);
       eq(kqParseQuiz({ questions: [{ text: 'x', options: ['a', 'b'], correct: 0 }] }).questions[0].time, 20, 'time default 20');
+    });
+
+    test('jeda baca: default 5 detik, bisa diatur per kuis & per soal, nilai tak valid diabaikan', () => {
+      const one = (extra, qExtra) => kqParseQuiz({ ...extra, questions: [{ text: 'x', options: ['a', 'b'], correct: 0, ...qExtra }] }).questions[0].readTime;
+      eq(one({}, {}), 5, 'default 5 detik');
+      eq(one({ readTime: 8 }, {}), 8, 'default kuis');
+      eq(one({ readTime: 8 }, { readTime: 2 }), 2, 'per soal menimpa');
+      eq(one({}, { readTime: 0 }), 0, '0 = tanpa jeda');
+      eq(one({ readTime: -3 }, { readTime: 'abc' }), 5, 'nilai tak valid -> default');
     });
 
     test('rumus skor: instan 1000, tengah 750, detik terakhir 500', () => {
@@ -140,6 +153,93 @@
       eq(lastHost('game:podium').ranking, [{ nick: 'Budi', score: 1925 }, { nick: 'Ani', score: 1000 }]);
       eq(last('a', 'game:podium').rank, 2);
       eq(last('b', 'game:podium').rank, 1);
+    });
+
+    test('fase baca: soal tampil dulu, jawaban ditolak, lalu question:open membuka timer', async () => {
+      const { game, clock, log, last, lastHost, events } = setup(QUIZ, 150);
+      game.join('a', { nickname: 'Ani', token: 'ta' });
+      game.start();
+
+      eq(game.state, 'reading');
+      const hs = lastHost('question:start');
+      eq(hs.text, 'Q1');
+      eq(hs.options, undefined, 'pilihan jawaban belum dikirim ke host saat fase baca');
+      eq(hs.readMs, 150);
+      const ps = last('a', 'question:start');
+      eq(ps.phase, 'reading');
+      eq(ps.optionCount, 4);
+      eq(events('a').includes('question:open'), false, 'belum ada question:open');
+      eq(lastHost('question:open'), undefined);
+
+      game.answer('a', 1);
+      eq(last('a', 'answered').ok, false, 'menjawab saat fase baca ditolak');
+      eq(game.state, 'reading', 'jawaban awal tidak menutup soal');
+
+      clock.t += 5000; // jam berjalan selama fase baca
+      await sleep(250);
+      eq(game.state, 'question', 'setelah jeda, fase menjawab dimulai');
+      const ho = lastHost('question:open');
+      eq(ho.options, ['a', 'b', 'c', 'd']);
+      eq(ho.remainingMs, 10000);
+      eq(last('a', 'question:open').optionCount, 4);
+      eq(last('a', 'question:open').remainingMs, 10000);
+
+      // Skor dihitung dari question:open, bukan dari question:start: jawab langsung = 1000.
+      game.answer('a', 1);
+      eq(last('a', 'answered').ok, true);
+      eq(last('a', 'question:end').points, 1000, 'waktu jawab tidak termasuk fase baca');
+      eq(log.host.filter((x) => x[0] === 'question:open').length, 1, 'question:open hanya sekali');
+    });
+
+    test('fase baca: masuk kembali di tengah fase baca / fase menjawab mendapat fase yang benar', async () => {
+      const { game, clock, last } = setup(QUIZ, 150);
+      game.join('a', { nickname: 'Ani', token: 'ta' });
+      game.join('b', { nickname: 'Budi', token: 'tb' });
+      game.start();
+      clock.t += 40;
+      game.join('a2', { nickname: 'Ani', token: 'ta' }); // refresh saat fase baca
+      const r = last('a2', 'question:start');
+      eq(r.phase, 'reading');
+      eq(r.remainingMs, 110);
+      eq(r.readMs, 150);
+
+      await sleep(250);
+      clock.t += 3000;
+      game.join('a3', { nickname: 'Ani', token: 'ta' }); // refresh saat fase menjawab
+      const w = last('a3', 'question:start');
+      eq(w.phase, 'answering');
+      eq(w.remainingMs, 7000);
+      game.end('x');
+    });
+
+    test('fase baca: Main Lagi / end membatalkan timer fase baca', async () => {
+      const a = setup(QUIZ, 100);
+      a.game.join('a', { nickname: 'Ani' });
+      a.game.start();
+      a.game.restart();
+      await sleep(160);
+      eq(a.game.state, 'lobby', 'restart saat fase baca: tidak lanjut ke fase menjawab');
+      eq(a.lastHost('question:open'), undefined);
+
+      const b = setup(QUIZ, 100);
+      b.game.join('a', { nickname: 'Ani' });
+      b.game.start();
+      b.game.end('selesai');
+      await sleep(160);
+      eq(b.game.state, 'ended');
+      eq(b.lastHost('question:open'), undefined);
+    });
+
+    test('pemain keluar saat fase baca: soal tidak langsung tertutup', async () => {
+      const { game } = setup(QUIZ, 100);
+      game.join('a', { nickname: 'Ani', token: 'ta' });
+      game.join('b', { nickname: 'Budi', token: 'tb' });
+      game.start();
+      game.leave('b');
+      eq(game.state, 'reading');
+      await sleep(160);
+      eq(game.state, 'question');
+      game.end('x');
     });
 
     test('jawaban setelah waktu habis & pilihan tidak valid ditolak', () => {

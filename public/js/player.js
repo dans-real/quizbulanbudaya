@@ -5,6 +5,10 @@
 const MAX_RETRY = 8;
 const RETRY_DELAY_MS = 2000;
 
+// Di HP pemain hanya efek suara yang menyala otomatis; musik latar (🎵) opsional,
+// supaya puluhan HP di satu ruangan tidak berbunyi bersamaan dengan layar host.
+KQAudio.init('player');
+
 // Token acak per tab: dipakai host untuk mengenali pemain yang sama saat refresh/reconnect.
 const token =
   sessionStorage.getItem('kq-token') ||
@@ -32,15 +36,16 @@ let finished = false; // game selesai/dihentikan: jangan menyambung ulang
 
 // Maskot di tiap layar
 const mascots = {};
-for (const name of ['join', 'lobby', 'wait', 'result', 'podium', 'ended']) {
+for (const name of ['join', 'lobby', 'ready', 'wait', 'result', 'podium', 'ended']) {
   mascots[name] = $(`m-${name}`);
   mountMascot(mascots[name], 'happy');
 }
 mascots.join.classList.add('lg');
 
+/** Isi gelembung ucapan (teks Indonesia + terjemahan kecil) lalu animasikan "pop". */
 function say(id, text, { animate = true } = {}) {
   const el = $(id);
-  el.textContent = text;
+  bi(el, text);
   if (animate) {
     el.classList.remove('pop');
     void el.offsetWidth;
@@ -69,7 +74,7 @@ function onConnectFail(err, pin, nickname) {
   if (manualJoin) {
     manualJoin = false;
     $('join-btn').disabled = false;
-    $('join-error').textContent = kqNetError(err);
+    bi($('join-error'), kqNetError(err));
     return;
   }
   // Gagal masuk kembali otomatis. PIN hilang = host sudah pergi; selain itu coba lagi.
@@ -100,9 +105,11 @@ function endSession(text) {
   if (link) link.close();
   sessionStorage.removeItem('kq-session');
   session = null;
-  $('ended-text').textContent = text;
+  bi($('ended-text'), text);
   setMood(mascots.ended, 'sad');
   show('v-ended');
+  KQAudio.panic(false);
+  KQAudio.stop();
 }
 
 // ---------------------------------------------------------------- Form gabung
@@ -112,7 +119,7 @@ $('join-form').addEventListener('submit', (e) => {
   const pin = $('pin').value.trim();
   const nickname = $('nick').value.trim();
   if (!/^\d{6}$/.test(pin)) {
-    $('join-error').textContent = 'PIN-nya 6 angka ya, cek lagi!';
+    bi($('join-error'), 'PIN-nya 6 angka ya, cek lagi!');
     return;
   }
   $('join-btn').disabled = true;
@@ -147,7 +154,7 @@ const handlers = {
       if (link) link.close();
       if (wasManual) {
         $('join-btn').disabled = false;
-        $('join-error').textContent = res.error;
+        bi($('join-error'), res.error);
         session = null;
       } else {
         endSession(res.error);
@@ -161,6 +168,7 @@ const handlers = {
     session = { pin: session.pin, nickname: res.nick };
     sessionStorage.setItem('kq-session', JSON.stringify(session));
     $('lobby-nick').textContent = res.nick;
+    KQAudio.sfx('pop');
     showLobby(); // pesan state dari host menyusul dan menimpa jika perlu
   },
 
@@ -169,26 +177,21 @@ const handlers = {
     showLobby();
   },
 
+  // Soal baru muncul. phase "reading": baca di layar host, tombol belum aktif.
+  // phase "answering": hanya saat masuk kembali di tengah soal.
   'question:start'(q) {
     stopLobbyTicker();
     if (stopTimer) stopTimer();
-    if (q.answered) return showWaiting();
+    KQAudio.panic(false);
+    if (q.phase === 'reading') showReady(q);
+    else openAnswer(q);
+  },
 
-    $('q-progress').textContent = `Soal ${q.index + 1}/${q.total}`;
-    const grid = $('answer-grid');
-    grid.className = `answer-grid n${q.optionCount}`;
-    grid.textContent = '';
-    for (let i = 0; i < q.optionCount; i++) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `answer opt-${i}`;
-      b.setAttribute('aria-label', `Pilihan ${i + 1}`);
-      b.textContent = SYMBOLS[i];
-      b.addEventListener('click', () => answer(i));
-      grid.appendChild(b);
-    }
-    show('v-question');
-    stopTimer = startCountdown(q.remainingMs, q.time * 1000, $('q-time'), $('q-bar'));
+  // Fase baca selesai: tombol jawab muncul dan timer menjawab mulai.
+  'question:open'(q) {
+    if (stopTimer) stopTimer();
+    KQAudio.sfx('go');
+    openAnswer(q);
   },
 
   answered() {
@@ -199,45 +202,54 @@ const handlers = {
   'question:end'(r) {
     stopLobbyTicker();
     if (stopTimer) stopTimer();
+    KQAudio.panic(false);
     const box = $('result-box');
     if (!r.answered) {
       box.className = 'result-box none';
-      $('result-title').textContent = 'Waktu habis!';
-      $('result-points').textContent = '+0 poin';
+      bi($('result-title'), 'Waktu habis!');
+      bi($('result-points'), '+0 poin');
       setMood(mascots.result, 'sleepy');
       say('result-say', pick(COPY.timeout));
+      KQAudio.sfx('timeout');
     } else if (r.correct) {
       box.className = 'result-box ok';
-      $('result-title').textContent = 'Benar! ✓';
-      $('result-points').textContent = `+${r.points} poin`;
+      bi($('result-title'), 'Benar! ✓');
+      bi($('result-points'), `+${r.points} poin`);
       setMood(mascots.result, 'cheer');
       say('result-say', pick(COPY.correct));
+      KQAudio.sfx('correct');
     } else {
       box.className = 'result-box bad';
-      $('result-title').textContent = 'Salah ✗';
-      $('result-points').textContent = '+0 poin';
+      bi($('result-title'), 'Salah ✗');
+      bi($('result-points'), '+0 poin');
       setMood(mascots.result, 'sad');
       say('result-say', pick(COPY.wrong));
+      KQAudio.sfx('wrong');
     }
     countUp($('result-score'), lastScore, r.score);
     lastScore = r.score;
     $('result-rank').textContent = `${r.rank}/${r.totalPlayers}`;
-    $('result-hint').textContent = r.isLast
-      ? 'Soal terakhir selesai. Podium segera tampil!'
-      : 'Lihat layar host untuk soal berikutnya.';
+    bi(
+      $('result-hint'),
+      r.isLast ? 'Soal terakhir selesai. Podium segera tampil!' : 'Lihat layar host untuk soal berikutnya.'
+    );
     show('v-result');
+    KQAudio.play('reveal');
   },
 
   'game:podium'(p) {
     stopLobbyTicker();
     if (stopTimer) stopTimer();
+    KQAudio.panic(false);
     const medal = ['🥇', '🥈', '🥉'][p.rank - 1] || '';
-    $('end-rank').textContent = `${medal} Peringkat ${p.rank} dari ${p.totalPlayers}`.trim();
+    bi($('end-rank'), `${medal} Peringkat ${p.rank} dari ${p.totalPlayers}`.trim());
     $('end-nick').textContent = p.nick;
     $('end-score').textContent = p.score;
     say('end-say', COPY.endPlayer[p.rank] || pick(COPY.endPlayer.other));
     setMood(mascots.podium, p.rank === 1 ? 'party' : p.rank <= 3 ? 'cheer' : 'happy');
     show('v-podium');
+    KQAudio.sfx(p.rank <= 3 ? 'fanfare' : 'end');
+    KQAudio.play('podium');
     if (p.rank <= 3) confetti(p.rank === 1 ? 100 : 50);
   },
 
@@ -260,6 +272,39 @@ function showLobby() {
   say('lobby-say', pick(COPY.lobby));
   lobbyTicker = setInterval(() => say('lobby-say', pick(COPY.lobby)), 4500);
   show('v-lobby');
+  KQAudio.play('lobby');
+}
+
+/** Fase baca: soal tampil di layar host, HP pemain menunggu tombol jawab dibuka. */
+function showReady(q) {
+  bi($('r-progress'), `Soal ${q.index + 1}/${q.total}`);
+  setMood(mascots.ready, 'think');
+  show('v-ready');
+  KQAudio.play('read');
+  stopTimer = startCountdown(q.remainingMs, Math.max(q.readMs || q.remainingMs, 1), $('r-time'), $('r-bar'), null, true);
+}
+
+/** Fase menjawab: tombol berwarna aktif + timer menjawab. */
+function openAnswer(q) {
+  if (q.answered) return showWaiting();
+  bi($('q-progress'), `Soal ${q.index + 1}/${q.total}`);
+  const grid = $('answer-grid');
+  grid.className = `answer-grid n${q.optionCount}`;
+  grid.textContent = '';
+  for (let i = 0; i < q.optionCount; i++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `answer opt-${i}`;
+    b.setAttribute('aria-label', `Pilihan ${i + 1}`);
+    b.textContent = SYMBOLS[i];
+    b.addEventListener('click', () => answer(i));
+    grid.appendChild(b);
+  }
+  show('v-question');
+  KQAudio.play('answer');
+  stopTimer = startCountdown(q.remainingMs, q.time * 1000, $('q-time'), $('q-bar'), (sec) => {
+    if (sec > 0 && sec <= 5) KQAudio.panic(true);
+  });
 }
 
 function showWaiting() {
@@ -272,6 +317,8 @@ function answer(choice) {
   // Kunci tombol langsung agar tidak terkirim dua kali.
   document.querySelectorAll('.answer').forEach((b) => (b.disabled = true));
   if (stopTimer) stopTimer();
+  KQAudio.panic(false);
+  KQAudio.sfx('sent');
   link.send('answer', { choice });
   showWaiting();
 }

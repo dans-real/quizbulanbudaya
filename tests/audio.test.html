@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Uji audio…</title>
+  <style>
+    body { font-family: system-ui, sans-serif; padding: 24px; max-width: 760px; margin: auto; }
+    .ok { color: #1a7f37; } .bad { color: #cf222e; font-weight: 700; }
+    li { margin: 4px 0; } code { background: #f6f8fa; padding: 1px 5px; }
+  </style>
+</head>
+<body>
+  <h1>Uji audio (audio.js)</h1>
+  <p>Setiap lagu &amp; efek dirender offline lalu diukur: tidak hening, tidak NaN, dan tidak clipping
+     setelah bus musik (0.55) / efek (0.9). Ini memastikan suara <em>ada</em> dan aman; soal enak-tidaknya tetap
+     harus didengar langsung. Buka lewat <code>python -m http.server 8000</code> dari folder proyek.</p>
+  <ul id="out"></ul>
+  <p id="summary"></p>
+
+  <script src="../public/js/audio.js"></script>
+  <script>
+    'use strict';
+    const out = document.getElementById('out');
+    let fails = 0;
+    let total = 0;
+
+    function row(ok, text) {
+      total += 1;
+      if (!ok) fails += 1;
+      const li = document.createElement('li');
+      li.className = ok ? 'ok' : 'bad';
+      li.textContent = `${ok ? '✓' : '✗'} ${text}`;
+      out.appendChild(li);
+    }
+    const f = (n) => n.toFixed(3);
+
+    (async () => {
+      // Lagu: render 12 detik (lebih dari satu loop untuk lobby/read/reveal)
+      for (const name of KQAudio.trackNames()) {
+        for (const panic of name === 'answer' ? [false, true] : [false]) {
+          const m = await KQAudio.renderTrack(name, 12, { panic });
+          const level = m.peak * 0.55;
+          const good = Number.isFinite(m.rms) && m.peak > 0.08 && level < 1 && m.loudSeconds >= m.secs - 1;
+          row(good, `lagu "${name}"${panic ? ' (mode panik)' : ''}: puncak ${f(m.peak)} → ${f(level)} setelah bus, rms ${f(m.rms)}, ${m.loudSeconds}/${m.secs} detik berbunyi`);
+        }
+      }
+      // Efek
+      for (const name of KQAudio.sfxNames()) {
+        const m = await KQAudio.renderSfx(name, name === 'drumroll' ? 4 : 2);
+        const level = m.peak * 0.9;
+        const good = Number.isFinite(m.rms) && m.peak > 0.05 && level < 1;
+        row(good, `efek "${name}": puncak ${f(m.peak)} → ${f(level)} setelah bus, rms ${f(m.rms)}`);
+      }
+      document.getElementById('summary').textContent = `${total - fails}/${total} lulus`;
+      document.getElementById('summary').className = fails ? 'bad' : 'ok';
+      document.title = `${fails ? 'GAGAL' : 'LULUS'} ${total - fails}/${total}`;
+    })().catch((err) => {
+      row(false, `error: ${err.message}`);
+      document.title = 'GAGAL';
+    });
+  </script>
+</body>
+</html>
