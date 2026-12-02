@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Uji terjemahan…</title>
+  <style>
+    body { font-family: system-ui, sans-serif; padding: 24px; max-width: 760px; margin: auto; }
+    .ok { color: #1a7f37; } .bad { color: #cf222e; font-weight: 700; }
+    li { margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <h1>Uji terjemahan (i18n.js)</h1>
+  <p>Memastikan setiap teks Indonesia yang bisa tampil di layar punya terjemahan Inggris <em>dan</em> Thai.</p>
+  <ul id="out"></ul>
+  <p id="summary"></p>
+
+  <script src="../public/js/i18n.js"></script>
+  <script src="../public/js/common.js"></script>
+  <script src="../public/js/engine.js"></script>
+  <script src="../public/js/net.js"></script>
+  <script>
+    'use strict';
+    const out = document.getElementById('out');
+    let total = 0;
+    let fails = 0;
+    const THAI = /[฀-๿]/;
+    const LATIN = /[A-Za-z]/;
+
+    function check(label, text) {
+      total += 1;
+      const en = kqTranslate(text, 'en');
+      const th = kqTranslate(text, 'th');
+      const problems = [];
+      if (!en) problems.push('tidak ada terjemahan Inggris');
+      else if (!LATIN.test(en)) problems.push('terjemahan Inggris tanpa huruf Latin');
+      if (!th) problems.push('tidak ada terjemahan Thai');
+      else if (!THAI.test(th)) problems.push('terjemahan Thai tanpa huruf Thai');
+      const li = document.createElement('li');
+      li.className = problems.length ? 'bad' : 'ok';
+      li.textContent = `${problems.length ? '✗' : '✓'} ${label}: ${text}${problems.length ? ' — ' + problems.join(', ') : ''}`;
+      if (problems.length) fails += 1;
+      out.appendChild(li);
+    }
+
+    // 1) Semua teks jenaka Bobo
+    const flat = (v) => (typeof v === 'string' ? [v] : Array.isArray(v) ? v : Object.values(v).flatMap(flat));
+    for (const [group, value] of Object.entries(COPY)) flat(value).forEach((t) => check(`COPY.${group}`, t));
+
+    // 2) Teks dinamis yang dirakit di host.js / player.js
+    ['Belum ada yang masuk…', 'Baca soalnya dulu!', 'Lanjut →', 'Lihat Podium 🏆', 'Lanjut',
+     'PIN-nya 6 angka ya, cek lagi!', 'Waktu habis!', 'Benar! ✓', 'Salah ✗', '+0 poin', '+611 poin', '1250 poin',
+     'Soal terakhir selesai. Podium segera tampil!', 'Lihat layar host untuk soal berikutnya.',
+     'Soal 2/5', 'Soal 2/5 — Hasil', '3/7 sudah menjawab', '1 pemain siap tempur', '12 pemain siap tempur',
+     'Peringkat 2 dari 9', '🥇 Peringkat 1 dari 9',
+     'Host menutup halaman, game dihentikan.', 'Host sudah pergi. Gamenya berakhir.',
+     'Koneksi putus dan nggak bisa nyambung lagi. Gabung ulang ya!', 'Game telah berakhir.',
+    ].forEach((t) => check('UI', t));
+
+    // 3) Pesan error nyata dari engine & jaringan
+    const errors = [];
+    const mk = () => new KQGame({
+      quiz: kqParseQuiz({ questions: [{ text: 'x', options: ['a', 'b'], correct: 0 }] }),
+      pin: '123456', readMs: 0,
+      io: { toHost() {}, toConn: (id, e, p) => { if (p && p.error) errors.push(p.error); } },
+    });
+    const g = mk();
+    g.join('1', { nickname: '' });
+    g.join('2', { nickname: 'x'.repeat(40) });
+    g.join('3', { nickname: 'Ani', token: 't' });
+    g.join('4', { nickname: 'ani', token: 'u' });
+    const startErr = [g.start()].concat(mk().start()).filter((r) => !r.ok).map((r) => r.error);
+    g.start();
+    g.join('5', { nickname: 'Baru' });
+    g.end('x');
+    g.join('6', { nickname: 'Telat' });
+    const g2 = mk();
+    g2.join('a', { nickname: 'Ani' });
+    g2.start(); // readMs 0 -> langsung menjawab
+    g2.answer('zzz', 0);
+    new Set([...errors, ...startErr]).forEach((t) => check('engine', t));
+
+    const quizErrors = [{}, { questions: [{ text: '', options: ['a', 'b'], correct: 0 }] },
+      { questions: [{ text: 'x', options: ['a'], correct: 0 }] }, { questions: [{ text: 'x', options: ['a', 'b'], correct: 5 }] }];
+    for (const data of quizErrors) {
+      try { kqParseQuiz(data); } catch (e) { check('questions.json', e.message); check('questions.json (dibungkus)', `Gagal membaca questions.json: ${e.message}`); }
+    }
+    check('questions.json', 'Gagal membaca questions.json: file tidak ditemukan');
+
+    ['peer-unavailable', 'unavailable-id', 'timeout', 'network', 'whatever'].forEach((t) => check('jaringan', kqNetError({ type: t })));
+
+    const summary = document.getElementById('summary');
+    summary.textContent = `${total - fails}/${total} lulus`;
+    summary.className = fails ? 'bad' : 'ok';
+    document.title = `${fails ? 'GAGAL' : 'LULUS'} ${total - fails}/${total}`;
+  </script>
+</body>
+</html>

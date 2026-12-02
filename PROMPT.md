@@ -1,7 +1,7 @@
 # Prompt: Kuis Seru (Kahoot Classic, statis di GitHub Pages, UI/UX lucu)
 
 Versi 2 dari prompt awal. Perubahan: tanpa server Node (jalan di GitHub Pages lewat
-WebRTC P2P), bagian **UI/UX lucu**, jeda baca soal 5 detik, terjemahan Inggris kecil,
+WebRTC P2P), bagian **UI/UX lucu**, jeda baca soal 5 detik, terjemahan Inggris + Thai kecil,
 serta musik latar & efek suara.
 
 ```text
@@ -78,9 +78,10 @@ Gaya: kartun ceria, bukan korporat. Tetap jelas dibaca dari jauh (proyektor) dan
 6. Lucu tapi tidak menghalangi: animasi tidak boleh menunda tombol bisa ditekan atau membuat timer sulit dibaca; teks jenaka tidak pernah mengganti informasi penting (skor, poin, peringkat).
 
 ## Terjemahan
-- Semua teks antarmuka berbahasa Indonesia diberi terjemahan Inggris kecil (miring, lebih redup) tepat di bawahnya, termasuk teks jenaka Bobo, tombol, label, dan pesan error.
+- Semua teks antarmuka berbahasa Indonesia diberi terjemahan kecil (lebih redup) tepat di bawahnya: baris Inggris (miring), lalu baris Thai (tidak miring, font Thai yang sesuai). Termasuk teks jenaka Bobo, tombol, label, dan pesan error.
 - Soal, pilihan jawaban, dan nickname TIDAK diterjemahkan.
-- Teks statis lewat atribut data-en; teks dinamis lewat kamus terjemahan (i18n.js). Semuanya dirender dengan textContent.
+- Teks statis lewat atribut data-en dan data-th; teks dinamis lewat kamus terjemahan (i18n.js). Semuanya dirender dengan textContent.
+- Ada uji otomatis yang memastikan setiap teks yang bisa tampil punya terjemahan Inggris dan Thai.
 
 ## Musik latar & efek suara
 - Disintesis dengan Web Audio API (tanpa file audio). Tombol 🎵 (musik) dan 🔔 (efek) di pojok kanan atas, pilihan diingat per perangkat. Suara baru aktif setelah interaksi pertama pengguna (aturan autoplay browser).
@@ -99,7 +100,7 @@ Gaya: kartun ceria, bukan korporat. Tetap jelas dibaca dari jauh (proyektor) dan
 public/index.html (pemain), public/host.html, public/questions.json
 public/css/style.css
 public/js/engine.js, net.js, audio.js, i18n.js, common.js, host.js, player.js, vendor/peerjs.min.js
-tests/engine.test.html (uji engine di browser, tanpa Node), tests/audio.test.html (level audio, render offline)
+tests/engine.test.html (uji engine di browser, tanpa Node), tests/audio.test.html (level audio, render offline), tests/i18n.test.html (kelengkapan terjemahan)
 .github/workflows/pages.yml
 README.md (cara menjalankan lokal, deploy ke GitHub Pages, ganti soal, batasan P2P)
 

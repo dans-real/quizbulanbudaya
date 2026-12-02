@@ -560,6 +560,15 @@ small.tr {
   margin-top: 2px;
 }
 [id^="h-"] small.tr { font-size: max(1rem, 0.42em); }
+/* Baris Thai: tanpa miring (huruf Thai tidak dimiringkan), jarak baris lebih lega untuk tanda vokal */
+small.tr-th {
+  font-style: normal;
+  font-family: "Leelawadee UI", "Noto Sans Thai", "Sarabun", Tahoma, var(--font);
+  font-size: max(0.88rem, 0.47em); /* huruf Thai tampak lebih kecil daripada Latin di ukuran sama */
+  line-height: 1.4;
+  margin-top: 0;
+}
+[id^="h-"] small.tr-th { font-size: max(1.1rem, 0.47em); }
 
 /* ---------- Tombol suara ---------- */
 .sound-bar { position: fixed; top: 10px; right: 10px; z-index: 70; display: flex; gap: 8px; }

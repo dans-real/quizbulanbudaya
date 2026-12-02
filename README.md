@@ -75,9 +75,11 @@ waktu habis, dan fanfare juara.
 
 ## Terjemahan
 
-Semua teks antarmuka berbahasa Indonesia punya terjemahan Inggris kecil di bawahnya
-(file `public/js/i18n.js` untuk teks dinamis, atribut `data-en` di HTML untuk teks statis).
-Isi kuis (soal, pilihan jawaban) dan nickname **tidak** diterjemahkan.
+Semua teks antarmuka berbahasa Indonesia punya terjemahan kecil di bawahnya:
+satu baris **Inggris** (miring), lalu satu baris **Thai**. Teks dinamis ada di
+`public/js/i18n.js` (kamus `KQ_TR`: `'teks Indonesia': ['English', 'ไทย']`), teks statis memakai
+atribut `data-en` dan `data-th` di HTML. Isi kuis (soal, pilihan jawaban) dan nickname
+**tidak** diterjemahkan.
 
 ## Deploy ke GitHub Pages
 
@@ -125,6 +127,10 @@ python -m http.server 8000
 lalu buka <http://localhost:8000/tests/engine.test.html>. Judul tab berubah
 menjadi `LULUS 17/17` jika semua uji sukses.
 
+Uji terjemahan (<http://localhost:8000/tests/i18n.test.html>) memastikan semua teks jenaka,
+pesan error, dan teks dinamis punya terjemahan Inggris dan Thai (judul tab `LULUS 80/80`).
+Kalau menambah teks Indonesia baru, tambahkan juga ke kamus lalu jalankan uji ini.
+
 Uji audio (<http://localhost:8000/tests/audio.test.html>) merender tiap lagu & efek secara
 offline dan memastikan tidak hening/NaN/clipping. Itu hanya memastikan suara **ada** dan
 aman; enak-tidaknya lagu tetap harus didengar langsung.
@@ -147,12 +153,13 @@ public/                 <- semua yang dipublikasikan ke Pages
   js/engine.js          logika game (tanpa DOM/jaringan)
   js/net.js             lapisan WebRTC/PeerJS
   js/audio.js           musik latar & efek suara (sintesis Web Audio)
-  js/i18n.js            terjemahan Inggris kecil di bawah teks Indonesia
+  js/i18n.js            terjemahan Inggris + Thai kecil di bawah teks Indonesia
   js/common.js          helper UI, maskot Bobo, teks jenaka, confetti
   js/host.js, player.js
   js/vendor/peerjs.min.js   PeerJS 1.5.4 (MIT), diambil dari unpkg.com/peerjs@1.5.4
 tests/engine.test.html  uji engine di browser
 tests/audio.test.html   uji level audio (render offline)
+tests/i18n.test.html    uji kelengkapan terjemahan Inggris + Thai
 PROMPT.md               prompt lengkap proyek ini
 .github/workflows/pages.yml
 ```

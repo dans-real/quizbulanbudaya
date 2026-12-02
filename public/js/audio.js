@@ -500,8 +500,8 @@
         b.setAttribute('aria-label', label);
         return b;
       };
-      const music = mk('btn-music', '🎵', 'Musik latar / Background music');
-      const sfx = mk('btn-sfx', '🔔', 'Efek suara / Sound effects');
+      const music = mk('btn-music', '🎵', 'Musik latar / Background music / เพลงประกอบ');
+      const sfx = mk('btn-sfx', '🔔', 'Efek suara / Sound effects / เสียงเอฟเฟกต์');
       music.addEventListener('click', () => this.setMusic(!this.prefs.music));
       sfx.addEventListener('click', () => this.setSfx(!this.prefs.sfx));
       bar.append(music, sfx);
